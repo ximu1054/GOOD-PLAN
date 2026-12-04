@@ -1,0 +1,254 @@
+# 共享契约基线（涉及「目标」与「统计/进度」的提案前置约束）
+
+> **版本**：v5 · 2026-12-04
+> **适用**：任何会读写「目标（goal）」或「统计/进度（stats / progress）」的新变更提案（当前预期为 U7 进度 tab、U8 目标 tab）
+> **约束力**：**强制**。提案的 `design.md` 必须逐项对照本文件；与本文件冲突的约定不得写入提案。
+> **依据**：`openspec/project.md`、`openspec/specs/**`、现有实现代码、`docs/归队-AI目标打卡助手-产品方案.md`
+
+---
+
+## 0. 怎么用这份文档
+
+1. **写提案前先通读全文**，不要只看自己关心的部分。
+2. `design.md` 必须包含一节「契约对照」，对第 1、2 节逐项标注：**遵循** / **需修订（附理由）**。
+3. 第 1 节是**已固化事实**，只能复用，不得重定义。
+4. 第 2 节是**待定契约**，由「归属方」在提案中定死；**另一方只能引用，不得另定**。
+5. 发现本文件约定不满足需求 → **回到本文件修订并经用户确认**，不得绕过约定自定格式（依据 AGENTS.md「模块依赖检查」）。
+6. 本文件自身变更需经用户确认，修订后提升版本号并追加第 6 节记录。
+
+---
+
+## 1. 已固化事实（不可重定义）
+
+### 1.1 目标数据模型
+
+`goal` 表字段（`backend/src/main/resources/schema.sql` 第 2–12 行 / `Goal.java` 第 22–36 行）：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | BIGINT PK AUTO_INCREMENT | 主键 |
+| user_id | VARCHAR(64) | 固定 `dev-user` |
+| title | VARCHAR(255) | 目标名 |
+| description | TEXT | 原始描述 |
+| mini_action | VARCHAR(255) | 最小动作，可空 |
+| anchor | VARCHAR(255) | 锚点动作，可空 |
+| status | VARCHAR(16) | 现有取值 `active`（归档取值待 U8 定义，见 C1） |
+| created_at | DATETIME | 创建时间 |
+| archived_at | DATETIME | 归档时间，可空 |
+
+与产品方案第 236–246 行的 Goal 模型一致。**新增字段必须走变更提案**，且需评估对既有 4 个单元的影响。
+
+### 1.2 主目标选取口径（4 处共用，改动风险最高）
+
+```java
+GoalRepository.findFirstByUserIdAndStatusOrderByCreatedAtAsc("dev-user", "active")
+```
+
+- 口径：**dev-user 的 active 目标中创建最早者**
+- 调用方：`TodayService`（第 28 行）、`StatsService`（第 36 行）、`RejoinService`、`NudgeService`
+- spec 固化位置：`homepage-today-focus`；`homepage-progress-summary` 与 `homepage-rejoin-banner` 均写明「主目标选取沿用 homepage-today-focus 口径」
+
+> ⚠️ 任何改动会同时影响 U2 / U4 / U5 / U6 四个单元。**这四个单元的测试都是 Mockito mock，回归可能测不出来**——改口径必须补充真实集成验证。
+
+### 1.3 统计口径
+
+- 全局约定（`openspec/project.md` 第 32 行）：**完成率 = 已打卡天数 / 应打卡天数，以目标创建日为起点，查询层计算，不存冗余字段**
+- 现有实现（`StatsService`）：
+  - 第 41 行：起点 = `goal.getCreatedAt().toLocalDate()`
+  - 第 42–45 行：当月口径，起点 = `max(目标创建日, 当月 1 日)`
+  - 第 51–53 行：`dueDays = between(start, today) + 1`（含两端）、`ratePercent = round(checkedDays * 100 / dueDays)`
+- 现有响应（`StatsResponse`）：`{ ratePercent, checkedDays, dueDays, days: [{ date, checkedIn, backfilled }] }`
+- 现有端点 `GET /api/home/stats` **无任何查询参数**
+
+### 1.4 打卡记录
+
+`check_in` 表：`id / goal_id / actual_date(DATE) / recorded_at(DATETIME) / is_downgraded / status`
+
+`CheckInRepository` 现有 4 个方法（新增查询前先确认是否可复用）：
+
+```java
+Optional<CheckIn> findByGoalIdAndActualDateAndStatus(Long goalId, LocalDate actualDate, String status);
+Optional<CheckIn> findByGoalIdAndActualDate(Long goalId, LocalDate actualDate);
+List<CheckIn>     findByGoalIdAndActualDateBetweenAndStatus(Long goalId, LocalDate start, LocalDate end, String status);
+Optional<CheckIn> findFirstByGoalIdAndStatusOrderByActualDateDesc(Long goalId, String status);
+```
+
+补签**不新增字段**：`recorded_at` 的日期晚于 `actual_date` 即为补签（同日打卡不算）。读取方（`StatsService` / `ProgressService` / `RejoinService` / `NudgeService`）一律按 `status=done` 统计，不区分是否补签；只有展示层需要区分（`DayCell.backfilled` / `MonthDay.backfilled`）。
+
+### 1.5 已占用的 OpenAPI schema 名（新 DTO 禁止撞名）
+
+| schema 名 | 定义位置 | 结构 |
+| --- | --- | --- |
+| `GoalView` | `TodayResponse.GoalView` | `{ title, anchor: string\|null }` |
+| `TodayView` | `TodayResponse.TodayView` | `{ checkedIn, downgraded }` |
+| `DayCell` | `StatsResponse.DayCell` | `{ date, checkedIn, backfilled }` |
+| `NudgeView` | `NudgeResponse.NudgeView` | `{ content, ruleHit }` |
+| `BackfillRequest` / `BackfillResponse` | 各自 DTO | `{ date }` / `{ date, backfilled }` |
+| `TodayResponse` / `StatsResponse` / `RejoinResponse` / `NudgeResponse` / `NudgeSettingsRequest` / `CheckInRequest` | 各 DTO | — |
+
+> ❗ springdoc 按类名生成 `components.schemas.<Name>`。**同名不同结构会导致 schema 冲突或相互覆盖**，前端 `api-schema.d.ts` 会直接错乱。新 DTO 命名必须避开上表全部名称。
+
+### 1.6 可空字段与前端类型生成约定
+
+- 对象字段可空：`@Schema(nullable = true, requiredMode = Schema.RequiredMode.REQUIRED)`
+  → `OpenApiNullabilityConfig` 会自动规范化为 `anyOf[$ref, {type:"null"}]`（该配置**通用遍历 `components.schemas`，不硬编码 DTO 名**，新 DTO 自动适用）
+  → 前端生成 `T | null`
+- 字段必 present：`requiredMode = REQUIRED`（record 默认不生成 required 列表，不标注会导致字段变可选）
+- 前端类型**只能**来自 `npm run gen:api`（拉 `http://localhost:8080/v3/api-docs`），**禁止手写或猜测后端字段**（AGENTS.md 硬规则）
+- 后端 DTO 改动必须在**同一次变更**内连带重新生成前端类型并通过前端测试与构建
+
+### 1.7 端点命名惯例
+
+现有 9 个端点，除健康检查外**全部挂在 `/api/home/**`**：
+
+```
+GET  /api/health
+GET  /api/home/today
+POST /api/home/check-in
+POST /api/home/check-in/backfill
+GET  /api/home/stats
+GET  /api/home/rejoin
+GET  /api/home/nudge
+PUT  /api/home/nudge/dismiss
+PUT  /api/home/nudge/settings
+```
+
+### 1.8 运行环境事实（影响并行验证）
+
+- `server.port: 8080` **硬编码，无环境变量覆盖**（`application.yml` 第 2 行）→ 换端口只能走命令行 `--server.port=`
+- `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` **支持环境变量覆盖**（第 8–10 行）→ 可做数据库隔离
+- `spring.sql.init.mode: always`（第 18 行）→ **每次启动都执行 `schema.sql` + `data.sql`**
+- `spring.jpa.hibernate.ddl-auto: none`（第 14 行）→ 表结构只由 `schema.sql` 控制
+- springdoc 锁定 OpenAPI 3.1（第 22–24 行）
+- 后端单测使用随机端口（`Tomcat initialized with port 0`），不占用 8080
+
+### 1.9 日期与时区现状
+
+| 字段 | 类型 | 时区行为 |
+| --- | --- | --- |
+| `check_in.actual_date` | DATE | 无时区，按日期字面值 |
+| `goal.created_at` | DATETIME | 写入与范围查询经同一 JDBC 时区转换 |
+| `nudge.triggered_at` | DATETIME | **实测入库为 UTC**（本地 09:02 → 库 01:02） |
+
+### 1.10 展示禁令（任何新图表 / 新文案都必须遵守）
+
+以下约束来自 `openspec/project.md` 第 31 行、产品方案第 302 与 311 行，以及 `homepage-progress-summary` / `homepage-rejoin-banner` / `homepage-nudge-card` 三份已固化 spec：
+
+- **禁止展示任何「连续天数 / streak」类数字**（连续打卡天数、最长连续、断签天数高亮等）
+- 漏掉的天显示为**空格**，不得标红、不得用叉号
+- 断签**不清空、不归零**
+- 文案为事实陈述，不出现鸡汤、催促、羞辱字样
+- 趋势图只能表达「**完成率随时间变化**」，**不得**以连续天数作为纵轴
+
+> ❗ U7 要做趋势图时尤其注意：纵轴与指标只能是完成率 / 已打卡天数 / 应打卡天数，不得引入连续天数。
+
+**唯一例外：断签横幅的「已断签 {N} 天」**
+
+- **所属规格**：`openspec/specs/homepage-rejoin-banner/spec.md`（断签横幅展示 Requirement）
+- **例外内容**：副文案「已断签 {missedDays} 天 · 随时归队」允许出现漏签天数数字
+- **成立条件（四条同时满足，缺一即判违规）**：
+  1. 仅作为副文案出现，字号 `text-label-sm`（12px）弱化，不与主文案同级
+  2. 不使用任何语义色高亮（无红、无绿、无 warning tint），文字色为 `muted`
+  3. 不使用叉号、感叹号图标或「失败 / 连续」等措辞，句式保持「已断签 N 天 · 随时归队」的事实陈述 + 出口
+  4. 不得据此派生任何统计、排序或二次指标（如最长断签、断签率）
+- **理由**：该数字是归队入口的触发说明，用来解释横幅为何出现；把它彻底藏起来反而让用户不知道发生了什么。除这一处外，1.10 其余条款无例外。
+
+---
+
+## 2. 待定契约（归属方定死，另一方只能引用）
+
+| 编号 | 契约项 | 归属方 | 另一方义务 | 建议默认值（**待确认，非决定**） |
+| --- | --- | --- | --- | --- |
+| **C1** | 目标 DTO 的类名与字段全集 | **U8** | U7 只能引用，不得自定目标字段 | ✅ **已定（U8：`add-homepage-goals-tab`）**：`GoalResponse { id, title, description, miniAction, anchor, status, createdAt, archivedAt }`；`status ∈ active / archived`；**类名避开 `GoalView`** |
+| **C2** | 「主目标」口径 | **U8** | U7 遵循 | ✅ **已定（D1）**：口径**不变**，仍为 1.2 的「dev-user 的 active 目标中创建最早者」；因只允许 1 个 active，实际即唯一 active 目标。**无需修订 4 份既有 spec** |
+| **C3** | 应打卡日起点 | **U8** | U7 的统计起点必须与之一致 | ✅ **已定**：沿用 `goal.created_at.toLocalDate()`，**不新增 `startDate` 字段**（YAGNI） |
+| **C4** | 统计接口的查询参数风格 | **U7** | U8 若需按目标筛选，走同一套参数风格 | 因 D2 要做趋势图，参数需支持**区间查询**（如 `start` / `end` 或 `months`）。**不需要 `goalId`**（D1 单目标）。命名风格一次定死，不混用路径参数与 query |
+| **C5** | 日期类型与跨日边界时区 | **双方确认** | 写入各自 design | 建议：日期语义一律 `LocalDate`；跨日边界按服务端时区；DATETIME 沿用现有 UTC 行为，不在本次变更引入新时区处理 |
+| **C6** | 新端点路径 | **双方确认** | 写入各自 design | 建议一律 `/api/home/**`，与现有 8 个端点保持一致 |
+| **C7** | 已固化 spec 的 delta 拆分方式 | **双方确认** | 见第 4 节 | 见第 4 节 |
+
+### 2.1 两份提案**同时起草**时的处理规则（重要）
+
+同时起草会与 AGENTS.md「先读被依赖模块 spec」冲突——U8 的契约尚未进入 `openspec/specs/`，U7 无从遵循。因此：
+
+1. **C1–C3 由 U8 提案定稿**。U7 提案中所有涉及目标字段、主目标口径、统计起点的部分，必须写为「**遵循 U8 提案 C1–C3（待定稿）**」，**不得填入自己的假设值**。
+2. **C4 由 U7 提案定稿**。U8 若需要按目标筛选，引用 C4，不另定参数风格。
+3. 两份 proposal 写完后**必须交叉评审**：逐项核对第 2 节 7 项 + 第 5 节自检清单，把差异列成清单交用户裁决。
+4. 交叉评审发现冲突 → **改提案，不改实现**（此阶段尚未写代码，修正成本最低）。
+5. 若无法接受「待定稿」占位，**改为串行确认**：U8 提案先写、先确认，U7 提案后写并直接引用 U8 的定稿契约。
+
+---
+
+## 3. 前置决策
+
+### 3.1 已确认（2026-12-04 · 用户决策）
+
+| 编号 | 决策 | 结论 | 连带约束 |
+| --- | --- | --- | --- |
+| **D1** | 是否允许多个进行中目标？ | **只允许 1 个 active 目标**。创建新目标前必须先归档现有 active 目标 | ① 主目标口径**不变**（1.2），**无需修订** 4 份既有 spec；② 偏离产品方案第 228 行「同时在追 ≤3 个」，属用户明确决策，**提案必须显式说明**；③ U7 **不需要**「切换目标」能力 |
+| **D2** | U7 是否做趋势 / 多维统计？ | **要做热力图 + 趋势图** | ① 属**扩 scope**（产品方案第 303 行将趋势折线/多维统计列为模块③ Out of Scope、属 P1），提案必须说明这是用户明确决策；② **严禁任何「连续天数 / streak」类指标**，见 1.10；③ 需定 C4 区间参数风格；④ 与将来 P1「周度归因复盘」可能重叠，提案需划清边界 |
+| **D3** | 目标体检是否引入 Spring AI？ | **不引入**，走内置规则 / 模板（与 U6 降级态一致） | ① 不新增 AI 依赖；② 体检规则需在 U8 提案中定死（可判定、可测试）；③ 无需 ADR |
+
+### 3.2 仍待确认
+
+| 编号 | 决策 | 影响面 |
+| --- | --- | --- |
+| **D4** | 「先做一些模拟数据」的具体方式 | ① 若插入本地库历史打卡 → 必须能完整恢复种子态，且**不得写入 `data.sql`**（`spring.sql.init.mode: always` 会让每次启动都插入，永久污染种子态）；② 若前端写死假数据 → **违反**「前端类型必须由后端生成、禁止手写猜测字段」硬规则；③ 若作为 U7 提案的一个任务 → 需在 `tasks.md` 写明构造与恢复步骤 |
+
+---
+
+## 4. 已固化 spec 的修改约定
+
+### 4.1 `homepage-shell`（占位要求）——U7 与 U8 都会碰
+
+现状：第 81–89 行「内容卡片基座」的 Scenario 明确要求「切换到进度/目标/复盘/同伴 tab → 占位文案保持『××功能即将上线』不变」。
+
+约定：
+
+- 各自 delta **只修改自己 tab** 相关的 Scenario 描述（U7 改进度、U8 改目标）
+- 「内容卡片基座」的 Requirement 正文（`rounded-3xl` + `bg-card` + `border`）**两边都不得删改**
+- 复盘 / 同伴的占位要求（第 35–43 行）**任何一方都不得改动**
+- 两份 delta 若对同一条 Requirement 的改法冲突 → **停下来找用户确认**，不得各自归档
+
+### 4.2 主目标口径变更时的连带修订清单
+
+若 C2 决定改动 1.2 的口径，**必须同步修订**：
+
+1. `openspec/specs/homepage-today-focus/spec.md`（口径定义处）
+2. `openspec/specs/homepage-progress-summary/spec.md`（写明沿用 today-focus）
+3. `openspec/specs/homepage-rejoin-banner/spec.md`（写明沿用 today-focus）
+4. `openspec/specs/homepage-nudge-card/spec.md`（实现依赖该查询）
+
+### 4.3 归档约束
+
+- 先合入 `openspec/specs/`、后移动变更目录，顺序不可颠倒
+- `openspec/changes/archive/` **只读**（其 README 第 11 行）→ 已归档的 delta 无法再改
+- 两份变更若修改同一份 spec，**必须串行归档**；后归档方需先读已合入的 spec 再写 delta
+- **冲突必须在归档前解决**，不要推迟到归档阶段
+
+---
+
+## 5. 提案自检清单（`design.md` 必须逐项回答）
+
+- [ ] 是否**复用**而非重定义了第 1 节的已固化事实？
+- [ ] 新 DTO 类名是否避开了 1.5 的全部已占用名称？
+- [ ] 可空字段是否按 1.6 的 `@Schema(nullable = true, requiredMode = REQUIRED)` 写法标注？
+- [ ] 第 2 节待定契约：属于**本方归属**的是否已定死？属于**对方归属**的是否只引用、未另定？
+- [ ] 是否改动了主目标口径？若是，是否列出了 4.2 的 4 份连带修订 spec？
+- [ ] 是否改动了已固化 spec？若是，delta 是否只动自己范围内的 Scenario（4.1）？
+- [ ] 新端点路径是否符合 1.7 的 `/api/home/**` 惯例？
+- [ ] 日期类型与跨日边界处理是否符合 1.9 与 C5？
+- [ ] 是否声明前端类型由 `npm run gen:api` 生成、且不手写后端字段？
+- [ ] 是否已与另一份在途提案完成交叉评审，并列出差异清单？
+
+---
+
+## 6. 修订记录
+
+| 版本 | 日期 | 变更 |
+| --- | --- | --- |
+| v1 | 2026-12-04 | 初版：基于 U1–U6 已固化契约、现有实现与产品方案整理；含 7 项待定契约、3 项前置决策 |
+| v2 | 2026-12-04 | 固化用户决策 D1（单 active 目标）/ D2（要做热力图 + 趋势图）/ D3（不引入 Spring AI）；据此定死 C2、C3 并收窄 C1、C4；新增 1.10 展示禁令（禁 streak 类指标）；新增 D4（模拟数据方式）待确认 |
+| v3 | 2026-12-04 | 按 U8 提案（`add-homepage-goals-tab`）定稿 C1：`GoalResponse` 字段全集与 `status` 取值（`active` / `archived`）；其余章节不变 |
+| v4 | 2026-12-04 | 1.10 展示禁令增「已断签 {N} 天」唯一例外条款（限 `homepage-rejoin-banner`，须 12px 弱化、不用语义色、不派生出任何统计）；依据 `unify-block-states-and-terms` 变更 T6.1 |
+| v5 | 2026-12-04 | 按 `add-checkin-backfill` 提案：1.4 补「补签不新增字段」判定口径（`recorded_at` 日期晚于 `actual_date`）；连带把 1.3 响应形状、1.5 已占用 schema 名（新增 `BackfillRequest` / `BackfillResponse`、`DayCell` 加 `backfilled`）、1.7 端点清单改为与实现一致 |

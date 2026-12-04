@@ -1,0 +1,57 @@
+# AGENTS.md
+
+面向 AI 协作者与新成员的项目入口文档。
+
+## 项目概览
+
+「归队」AI 目标打卡助手（项目代号：Good Plan，仓库 Q-step1），前后端分离架构。核心理念是"反放弃引擎"：断签前干预、断签后无损归队。首页 MVP 已交付并全部归档（今日面板与打卡、补签·如实留痕、进度摘要、低干预提醒、断签归队、目标管理、进度页、首屏信息层次重排）；后续改动仍走 `openspec/changes/` 提案流程。产品方案（调研验证 + 产品大纲 + MVP Spec）见 [docs/归队-AI目标打卡助手-产品方案.md](docs/归队-AI目标打卡助手-产品方案.md)。
+
+## 技术栈结论（已定）
+
+- **前端**：React 18 + TypeScript 5 + Vite（`frontend/`，开发端口 5173）
+- **UI 组件库**：shadcn/ui + Tailwind CSS（已接入）
+- **后端**：Spring Boot 3（Java 17）+ Maven（`backend/`，端口 8080）
+- **数据库**：MySQL 8（本地库 `kuajing`，连接配置支持环境变量覆盖）
+
+**决策理由见 [docs/adr/0001-技术栈选型.md](docs/adr/0001-技术栈选型.md)、[docs/adr/0002-项目定位转向归队打卡助手.md](docs/adr/0002-项目定位转向归队打卡助手.md)、[docs/adr/0003-前端UI组件库选型.md](docs/adr/0003-前端UI组件库选型.md)。** 技术栈已固定，不要在后续任务中重开选型讨论。
+
+## 目录地图
+
+| 路径 | 职责 |
+| --- | --- |
+| `.qoder/rules/` | 始终生效的硬规则共 7 份：spec-driven-workflow（提案流程）、coding-conventions（YAGNI/DRY/TDD）、frontend-conventions、styling-conventions、backend、database、api-conventions |
+| `.qoder/commands/opsx/` | 斜杠命令：explore（调研）、propose（提案）、apply（实现）、archive（归档） |
+| `.qoder/skills/` | brainstorming、test-driven-development 两个可执行 skill |
+| `.qoder/agents/` | 角色矩阵共 7 个：product（产品）/ interaction（交互）/ frontend（前端）/ backend（后端）/ test（测试）/ experience（体验）/ code-reviewer（审查，归档前把关）；每个角色含职责、输出格式、限制、skills、Rules、工具授权、输出语言 |
+| `openspec/project.md` | 项目级规格：定位、技术栈、边界、约定 |
+| `openspec/specs/` | 已固化能力规格（Requirement + WHEN/THEN Scenario） |
+| `openspec/changes/` | 进行中的变更三件套（proposal / design / tasks） |
+| `openspec/changes/archive/` | 已完成变更的只读归档（规则见其 README） |
+| `frontend/` | React SPA，`/api` 开发代理指向后端 :8080 |
+| `backend/` | Spring Boot REST API（`GET /api/health` + 今日 / 进度 / 目标 / 提醒 / 归队 五组业务接口）；各接口字段契约以 `openspec/specs/` 对应能力规格为准 |
+| `docs/adr/` | 架构决策记录，按序号递增 |
+| `docs/归队-AI目标打卡助手-产品方案.md` | 产品方案唯一来源：调研验证报告 + 产品大纲 + MVP 开发 Spec |
+
+## 开发流程（必须遵守）
+
+1. 任何功能改动先在 `openspec/changes/` 建变更目录，写完 proposal.md / design.md / tasks.md 并经确认后才写代码（见 `.qoder/rules/spec-driven-workflow.md`）。
+2. 实现按 tasks.md 逐条推进，每条走 TDD：RED → GREEN → REFACTOR（见 `.qoder/rules/coding-conventions.md`）。
+3. 完成后归档变更并同步 `openspec/specs/`。
+
+## 模块依赖检查（必须遵守）
+
+1. 开发任何模块，动手前先检查它依赖了哪些模块（数据来源、复用的接口/组件/类型）。
+2. 如果存在依赖，先读被依赖模块在 `openspec/specs/` 里约定的数据格式，严格照做，不准另定；发现约定不满足需求时，回到提案修订被依赖模块的 spec 并经确认，而不是绕过约定自定格式。
+
+## 前后端类型对齐（必须遵守）
+
+- 前后端的数据类型必须自动对齐：前端 API 类型要自动从后端生成，**禁止前端自己猜测/手写后端字段**。
+- 改了后端接口或 DTO，必须在同一次变更里连带更新前端类型（重新生成并通过前端测试与构建），不允许只改后端。
+- 类型生成工具链已就位：后端 springdoc 暴露 `GET /v3/api-docs`（OpenAPI 3.1）；前端 `cd frontend && npm run gen:api`（需后端在线）生成 `src/lib/api-schema.d.ts`（生成物提交进仓库，日常 test/build 不依赖后端在线）；业务代码以 `components['schemas'][*]` 别名引用。
+- 可空字段契约：record 组件加 `@Schema(nullable = true, requiredMode = REQUIRED)`；可空对象字段（$ref）由 `OpenApiNullabilityConfig` 规范化为 anyOf 包裹（springdoc 2.8.x 混合形态会被 codegen 忽略，见该变更 design.md 实证记录）。
+
+## 本地运行
+
+- 前端：`cd frontend && npm install && npm run dev`（http://localhost:5173）
+- 后端：`cd backend && mvn spring-boot:run`（http://localhost:8080/api/health）
+- 数据库：本地 MySQL 8，建库 `kuajing`；或用环境变量 `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` 指向其他实例。健康检查端点不依赖数据库。

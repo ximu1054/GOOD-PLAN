@@ -1,0 +1,9 @@
+# Tasks: add-rejoin-banner
+
+- [x] 1. **RED 后端断签口径**：新增 RejoinServiceTest（Mockito，today 固定 2026-12-15：连漏 2 天 broken/漏 1 天不 broken/今天打过卡不 broken/无 done 从创建日数起/无目标/lastCheckInDate 取值与 null）与 RejoinControllerTest（@WebMvcTest：GET /api/home/rejoin 200 + 契约含 lastCheckInDate=null）；建 RejoinService/RejoinController/RejoinResponse 骨架（返回 broken=false）+ CheckInRepository 加 findFirstByGoalIdAndStatusOrderByActualDateDesc 签名。运行 mvn test：新用例断言失败，既有用例保持绿。
+- [x] 2. **GREEN 后端实现**：RejoinService 按 design 口径实现（主目标选取共用同一 repository 方法）；RejoinResponse 加 @Schema 注解（lastCheckInDate nullable=true + requiredMode=REQUIRED）。运行 mvn test：全部用例绿。
+- [x] 3. **运行验证 + 类型生成**：重启后端；curl /api/home/rejoin 核对种子库口径（目标今天建、今日未打卡 → broken=false、missedDays=1、lastCheckInDate=null）；临时构造断签数据验证 broken=true 后清除；npm run gen:api 重新生成，核对 RejoinResponse 含 broken/missedDays/lastCheckInDate 且 lastCheckInDate: string | null。
+- [x] 4. **RED 前端横幅**：新增 rejoinApi.test.ts（取数/非 2xx 抛错）与 RejoinBanner.test.tsx（broken 渲染文案与按钮/无羞辱字样断言/broken=false 不渲染/取数失败静默/refreshKey 变化重新取数/点击按钮触发 onRejoin）；建骨架。运行 npm test：新用例失败，既有 44 用例保持绿。
+- [x] 5. **GREEN 前端实现与联动**：实现 rejoinApi（RejoinData 别名）与 RejoinBanner（视觉走既有 token）；App 接线：焦点区容器 ref、RejoinBanner 置顶（上/焦点/热力图顺序）、onRejoin 滚动到焦点区、refreshKey 复用 statsVersion。运行 npm test 全绿 + npm run build 通过。
+- [x] 6. **REFACTOR 与审计**：grep 确认无手写后端字段接口、字号仅 5 级、颜色无新色相；重跑 mvn test + npm test + build 三套全绿。
+- [x] 7. **端到端冒烟**：临时构造断签态（created_at 回拨至 12-01、删近两日打卡记录）→ curl 核对 broken=true → 浏览器打开 5173：今日面板顶部横幅（「断签不清零，进度都还在」+ 已断签天数 + 一键归队）→ 点「一键归队」平滑滚动到焦点区 → 点主按钮打卡 → 横幅消失、进度卡片当日格点亮 → 壳层验收（≤480px 视口：三卡片滚动浏览时横幅/焦点/进度卡片均完整可见不被固定导航遮挡、内容区独立滚动、进度 tab 占位文案不变、切回今日后横幅已消失状态保持）→ 恢复种子态（删全部临时记录、created_at 还原原值、GET today checkedIn=false、GET rejoin broken=false）；截图 rejoin-smoke.png 存变更目录。

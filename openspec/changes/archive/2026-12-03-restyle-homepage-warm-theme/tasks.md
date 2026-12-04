@@ -1,0 +1,8 @@
+# Tasks: restyle-homepage-warm-theme
+
+- [x] 1. **RED 壳与导航视觉契约**：App.test.tsx 新增 3 用例——①品牌栏展示「归队」与日期（正则 `/\d+月\d+日 · 周[一二三四五六日]/`）；②底部导航 5 个入口各含 1 个 svg 图标（nav 内 svg 数量=5）；③占位面板为卡片容器（占位文案节点 className 含 `rounded-3xl` 与 `bg-card`）。运行 `npm test`：3 新用例失败且为断言失败，既有 28 用例保持绿。
+- [x] 2. **GREEN 壳与导航**：安装 `lucide-react`；BottomNav 升级图标+文字双层（size 22 / strokeWidth 1.8 / aria-hidden，h-16，占位 opacity-55，容器 bg-card）；App 增加品牌栏（归队 + 本地日期）与占位卡片容器、main 改 px-5 pb-20。运行 `npm test`：31/31 绿（TodayFocus 未动）。
+- [x] 3. **RED 焦点区视觉契约**：TodayFocus.test.tsx 新增 5 用例——①焦点区外层 section 为卡片（className 含 `rounded-3xl` 与 `bg-card`）；②问句为 Display 级（className 含 `text-[28px]`）；③主按钮 56px 通栏圆角（className 含 `h-14` 与 `rounded-2xl`）；④完成态展示对勾图形（`getByRole('img', { name: '已完成对勾' })`）；⑤锚点为 chip 弱化样式（锚点文案节点 className 含 `text-xs` 与 `rounded-full`）。运行 `npm test`：5 新用例失败且为断言失败，其余绿。
+- [x] 4. **GREEN 焦点区与主题**：TodayFocus 卡片化 + 5 级字阶 + 目标行图标 + 锚点 chip（文案保持「锚点：…」）+ 分隔线 + 完成态对勾圆环（svg role=img aria-label + check-draw/check-ring 动画类）+ 主按钮 h-14/rounded-2xl/投影；index.css 全 token 换 3 色相派生值、补 --card/--card-foreground 与 @theme 映射、新增 check-draw/check-ring keyframes（保留 pop）。运行 `npm test` 36/36 绿 + `npm run build` 通过。
+- [x] 5. **REFACTOR 视觉审计**：grep 审计——①字阶：任意值字号仅 `text-[28px]`，无 `text-2xl` 及以上；②无内联 style 残留；③无第 4 色相（index.css 无 oklch 残留、无红/绿 hex）；④降级入口 `text-xs` 与完成态 `animate-` 断言类仍在。重跑 `npm test` 36/36 + `npm run build` 全绿。
+- [x] 6. **端到端浏览器验证**：390×844 移动视口打开 5173——①未完成态截图对照设计稿（奶油底/暖橙主按钮/卡片/品牌栏/图标导航）；②几何核对主按钮 bottom < 导航 top（无遮挡）；③点主按钮→对勾动画+「今日已完成」截图；④重置种子后点降级入口→「今日已完成 · 最小动作」截图；⑤tab 往返完成态保持；⑥占位 tab 卡片与 55% 弱化观感核对。截图存变更目录；验证后 DELETE 打卡记录恢复种子初始态（当日 0 条、goal active）。

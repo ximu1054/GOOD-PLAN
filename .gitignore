@@ -1,0 +1,32 @@
+# ===== 依赖与构建产物（体积大、可重新生成）=====
+node_modules/
+dist/
+target/
+*.class
+
+# ===== 日志 =====
+*.log
+boot.log
+
+# ===== 本地环境变量（敏感信息不入库）=====
+.env
+.env.local
+*.local
+
+# ===== IDE / 编辑器 =====
+.idea/
+*.iml
+.vscode/
+.qoder/
+.canvas-tmp/
+.trae/
+.screenshots/
+
+# ===== 系统文件 =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 压缩包 / 临时文件 =====
+*.zip
+*.tmp

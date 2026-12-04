@@ -1,0 +1,9 @@
+# Tasks: add-nudge-card
+
+- [x] 1. **RED 后端规则与契约**：schema.sql 加 nudge / user_settings 两表（幂等）+ data.sql 插 settings 种子行；建 Nudge/UserSettings 实体与 Repository（派生查询 findFirstByGoalIdAndTriggeredAtBetweenOrderByIdDesc）；写 NudgeServiceTest（Mockito，today 固定 2026-12-15：R1 星期模式命中/R1 样本不足不触发/R2 近期低谷命中/两规则不命中/开关关闭不生成且不展示 pending/当天已有不重复生成/dismissed 当天不再展示/无目标/mini_action 缺失回退文案）与 NudgeControllerTest（@WebMvcTest：GET 契约含 nudge=null、PUT dismiss/settings 200）；建 NudgeService/NudgeController/NudgeResponse 骨架（返回 {enabled:true, nudge:null}）。运行 mvn test：新用例断言失败，既有用例保持绿。
+- [x] 2. **GREEN 后端实现**：NudgeService 按 design 实现（开关读取、主目标共用同一派生方法、当天去重、R1/R2 规则判定、模板文案拼装、pending→shown 流转）；NudgeResponse 加 @Schema 注解（nudge nullable=true）；实现 dismiss 与 settings 两个 PUT 端点。运行 mvn test：全部用例绿。
+- [x] 3. **运行验证 + 类型生成**：重启后端（验证建表幂等、settings 种子行存在）；curl /api/home/nudge 核对种子库（无历史漏打卡样本 → nudge=null、enabled=true）；临时构造历史漏打卡数据验证命中（返回 content + ruleHit）后清除；curl PUT settings 关闭/开启与 PUT dismiss 各验证一次并复原；npm run gen:api 重新生成，核对 NudgeResponse/NudgeView 字段与 nudge 可空、三端点路径存在。
+- [x] 4. **RED 前端卡片**：新增 nudgeApi.test.ts（取数/非 2xx 抛错/dismiss 与 settings 请求方法与路径）与 NudgeCard.test.tsx（命中渲染文案/无 nudge 不渲染/开关关闭不渲染/取数失败静默/refreshKey 变化重新取数/点「知道了」调 dismiss 并隐藏/点「不再提醒」调 settings(false) 并隐藏/文案无鸡汤羞辱字样）；建骨架。运行 npm test：新用例失败，既有 53 用例保持绿。
+- [x] 5. **GREEN 前端实现与联动**：实现 nudgeApi（NudgeData 别名）与 NudgeCard（视觉走既有 token）；App 接线：今日面板顺序 RejoinBanner → TodayFocus → NudgeCard → ProgressSummary，refreshKey 复用 statsVersion。运行 npm test 全绿 + npm run build 通过。
+- [x] 6. **REFACTOR 与审计**：grep 确认无手写后端字段接口、字号仅 5 级、颜色无新色相；重跑 mvn test + npm test + build 三套全绿。
+- [x] 7. **端到端冒烟**：临时构造命中 R2 的历史数据（近 7 个应打卡日漏 ≥3 天、created_at 回拨）→ curl 核对 nudge 非空 → 浏览器打开 5173：焦点区下方出现干预卡片（文案含最小动作建议、无鸡汤/催促）→ 点「知道了」卡片消失且刷新后不再出现 → 复原数据后重新命中 → 点「不再提醒」卡片消失且刷新后不再出现（开关已关）→ 壳层验收（≤480px 视口：四卡片滚动浏览均不被固定导航遮挡、进度 tab 占位不变）→ 恢复种子态（删临时记录与 nudge 行、created_at 还原、settings 开关恢复 true、GET nudge 返回 enabled=true & nudge=null）；截图 nudge-smoke.png 存变更目录。
