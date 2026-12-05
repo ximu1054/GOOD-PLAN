@@ -24,6 +24,8 @@
 | `.qoder/skills/` | brainstorming、test-driven-development 两个可执行 skill |
 | `.qoder/agents/` | 角色矩阵共 7 个：product（产品）/ interaction（交互）/ frontend（前端）/ backend（后端）/ test（测试）/ experience（体验）/ code-reviewer（审查，归档前把关）；每个角色含职责、输出格式、限制、skills、Rules、工具授权、输出语言 |
 | `openspec/project.md` | 项目级规格：定位、技术栈、边界、约定 |
+| `openspec/shared-contract-baseline.md` | 共享契约基线（目标/统计类提案的前置约束，上位法） |
+| `openspec/parallel-dev-contract.md` | 前后端并行开发契约：worktree 物理隔离后的协作层（命名冻结、契约快照、Mock、合流验收）；以 baseline 为上位法 |
 | `openspec/specs/` | 已固化能力规格（Requirement + WHEN/THEN Scenario） |
 | `openspec/changes/` | 进行中的变更三件套（proposal / design / tasks） |
 | `openspec/changes/archive/` | 已完成变更的只读归档（规则见其 README） |

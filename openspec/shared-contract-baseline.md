@@ -1,6 +1,6 @@
 # 共享契约基线（涉及「目标」与「统计/进度」的提案前置约束）
 
-> **版本**：v5 · 2026-12-04
+> **版本**：v6 · 2026-12-05
 > **适用**：任何会读写「目标（goal）」或「统计/进度（stats / progress）」的新变更提案（当前预期为 U7 进度 tab、U8 目标 tab）
 > **约束力**：**强制**。提案的 `design.md` 必须逐项对照本文件；与本文件冲突的约定不得写入提案。
 > **依据**：`openspec/project.md`、`openspec/specs/**`、现有实现代码、`docs/归队-AI目标打卡助手-产品方案.md`
@@ -15,6 +15,7 @@
 4. 第 2 节是**待定契约**，由「归属方」在提案中定死；**另一方只能引用，不得另定**。
 5. 发现本文件约定不满足需求 → **回到本文件修订并经用户确认**，不得绕过约定自定格式（依据 AGENTS.md「模块依赖检查」）。
 6. 本文件自身变更需经用户确认，修订后提升版本号并追加第 6 节记录。
+7. 前后端拆入独立 worktree 并行开发时的协作层契约（命名冻结、契约快照、Mock、合流验收）见平级文档 [parallel-dev-contract.md](parallel-dev-contract.md)；该文档以本文件为上位法，冲突以本文件为准。
 
 ---
 
@@ -252,3 +253,4 @@ PUT  /api/home/nudge/settings
 | v3 | 2026-12-04 | 按 U8 提案（`add-homepage-goals-tab`）定稿 C1：`GoalResponse` 字段全集与 `status` 取值（`active` / `archived`）；其余章节不变 |
 | v4 | 2026-12-04 | 1.10 展示禁令增「已断签 {N} 天」唯一例外条款（限 `homepage-rejoin-banner`，须 12px 弱化、不用语义色、不派生出任何统计）；依据 `unify-block-states-and-terms` 变更 T6.1 |
 | v5 | 2026-12-04 | 按 `add-checkin-backfill` 提案：1.4 补「补签不新增字段」判定口径（`recorded_at` 日期晚于 `actual_date`）；连带把 1.3 响应形状、1.5 已占用 schema 名（新增 `BackfillRequest` / `BackfillResponse`、`DayCell` 加 `backfilled`）、1.7 端点清单改为与实现一致 |
+| v6 | 2026-12-05 | 新增平级文档 `parallel-dev-contract.md`（跨 worktree 并行开发协作层：命名冻结、数据格式、分页、信封、错误码、幂等、四态字典、枚举、函数名对齐、Mock、联调流程）；本文件仍为上位法，第 0 节补用法指引 |
