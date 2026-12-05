@@ -1,9 +1,10 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import App from './App'
 import { getToday, checkIn } from '@/lib/todayApi'
 import { getStats, getProgress, type ProgressData } from '@/lib/progressApi'
 import { getGoals } from '@/lib/goalsApi'
+import { getReview } from '@/lib/reviewApi'
 
 vi.mock('@/lib/todayApi', () => ({ getToday: vi.fn(), checkIn: vi.fn() }))
 vi.mock('@/lib/progressApi', () => ({ getStats: vi.fn(), getProgress: vi.fn() }))
@@ -13,6 +14,7 @@ vi.mock('@/lib/goalsApi', () => ({
   createGoal: vi.fn(),
   archiveGoal: vi.fn(),
 }))
+vi.mock('@/lib/reviewApi', () => ({ getReview: vi.fn() }))
 
 const progress: ProgressData = {
   month: {
@@ -50,6 +52,7 @@ describe('首页壳与底部导航', () => {
       },
       archivedGoals: [],
     })
+    vi.mocked(getReview).mockResolvedValue({ weeks: [] })
   })
 
   it('打开应用默认选中今日 tab 并展示今日焦点区', async () => {
@@ -126,10 +129,10 @@ describe('首页壳与底部导航', () => {
     expect(date.className).not.toMatch(/shadow-card/)
   })
 
-  it('底部导航三个入口各带图标', () => {
+  it('底部导航四个入口各带图标', () => {
     render(<App />)
     const nav = screen.getByRole('navigation')
-    expect(nav.querySelectorAll('svg')).toHaveLength(3)
+    expect(nav.querySelectorAll('svg')).toHaveLength(4)
   })
 
   it('底部导航为浮动胶囊 dock', () => {
@@ -147,6 +150,41 @@ describe('首页壳与底部导航', () => {
     fireEvent.click(screen.getByRole('button', { name: '进度' }))
     expect(screen.getByText('归队')).toBeInTheDocument()
     expect(screen.getByRole('navigation')).toBeInTheDocument()
+  })
+
+  it('复盘入口展示周报面板并选中', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '复盘' }))
+    expect(await screen.findByText('还没有可复盘的完整一周')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '复盘' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: '今日' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('切到进度或目标不调 getReview', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '进度' }))
+    fireEvent.click(screen.getByRole('button', { name: '目标' }))
+    expect(getReview).not.toHaveBeenCalled()
+  })
+
+  it('底部导航无同伴入口与即将上线文案', () => {
+    render(<App />)
+    const nav = screen.getByRole('navigation')
+    expect(within(nav).queryByRole('button', { name: '同伴' })).not.toBeInTheDocument()
+    expect(nav.textContent).not.toMatch(/即将上线/)
+  })
+
+  it('未选中导航入口为弱化色而非透明度弱化', () => {
+    render(<App />)
+    const nav = screen.getByRole('navigation')
+    // 默认选中「今日」，取未选中的「复盘」入口断言弱化态
+    const review = within(nav).getByRole('button', { name: /复盘/ })
+    expect(review.className).toMatch(/text-muted/)
+    // 不允许非 disabled 前缀的透明度弱化（如 opacity-[.55]）
+    const opacityTokens = review.className
+      .split(/\s+/)
+      .filter((c) => c.startsWith('opacity-'))
+    expect(opacityTokens).toEqual([])
   })
 
   it('打卡成功后切换 tab 再切回，完成态保持', async () => {

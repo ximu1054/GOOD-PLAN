@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/rejoin": {
         parameters: {
             query?: never;
@@ -283,6 +299,17 @@ export interface components {
             /** Format: int32 */
             dueDays: number;
             days: components["schemas"]["DayCell"][];
+        };
+        ReviewResponse: {
+            weeks: components["schemas"]["ReviewWeekView"][];
+        };
+        ReviewWeekView: {
+            weekStart: string;
+            weekEnd: string;
+            whatHappened: string;
+            possibleWhy: string;
+            tryNext: string;
+            ruleHit: string;
         };
         RejoinResponse: {
             broken: boolean;
@@ -554,6 +581,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StatsResponse"];
+                };
+            };
+        };
+    };
+    review: {
+        parameters: {
+            query?: {
+                weeks?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReviewResponse"];
                 };
             };
         };

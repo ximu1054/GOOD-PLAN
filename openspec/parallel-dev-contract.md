@@ -1,6 +1,6 @@
 # 前后端并行开发契约（worktree 隔离协作层）
 
-> **版本**：v1 · 2026-12-05
+> **版本**：v1.2 · 2026-12-05
 > **适用**：`frontend/` 与 `backend/` 拆入独立 git worktree 物理隔离后，任何涉及两端接口的变更提案与实现。
 > **约束力**：**强制**。双方并行开发期间只认本契约；与本契约冲突的临时约定无效。
 > **上位法**：[shared-contract-baseline.md](shared-contract-baseline.md)。本文件只管「跨 worktree 协作层」，不重定义基线事实；两者冲突以 baseline 为准。
@@ -183,6 +183,7 @@
 | POST `/api/home/goals` | `createGoal`（goalsApi） | `GoalCreateRequest` | `GoalResponse` |
 | PUT `/api/home/goals/{id}/archive` | `archiveGoal`（goalsApi） | — | `GoalResponse` |
 | POST `/api/home/goals/checkup` | `checkupGoal`（goalsApi） | `GoalCreateRequest` | `GoalCheckupResponse` |
+| GET `/api/home/review` | `getReview`（reviewApi） | — | `ReviewResponse` |
 
 ※ 存量例外：`checkIn` 未带资源后缀（规则上应为 `checkInToday`）。改名连带全部测试桩、收益低，**维持不改**，仅在此标注。
 
@@ -241,7 +242,7 @@
 
 ## 附录 A：已占用 OpenAPI schema 名快照（2026-12-05）
 
-`GoalView`、`TodayView`、`DayCell`、`NudgeView`、`BackfillRequest`、`BackfillResponse`、`TodayResponse`、`StatsResponse`、`RejoinResponse`、`NudgeResponse`、`NudgeSettingsRequest`、`CheckInRequest`、`GoalResponse`、`GoalsResponse`、`GoalCreateRequest`、`GoalCheckupResponse`、`ProgressResponse`、`MonthHeatmap`、`MonthDay`、`WeekPoint`
+`GoalView`、`TodayView`、`DayCell`、`NudgeView`、`BackfillRequest`、`BackfillResponse`、`TodayResponse`、`StatsResponse`、`RejoinResponse`、`NudgeResponse`、`NudgeSettingsRequest`、`CheckInRequest`、`GoalResponse`、`GoalsResponse`、`GoalCreateRequest`、`GoalCheckupResponse`、`GoalWarning`、`ProgressResponse`、`MonthHeatmap`、`MonthDay`、`WeekPoint`、`ReviewResponse`、`ReviewWeekView`
 
 > 权威名单以 baseline 1.5 + api-conventions §5 为准，本快照仅为并行期的快速查重副本；两处不一致时以规则文件为准并回头修订本附录。
 
@@ -250,3 +251,5 @@
 | 版本 | 日期 | 变更 |
 | --- | --- | --- |
 | v1 | 2026-12-05 | 初版：由 backend-agent 与 frontend-agent 分别起草并交叉核实；含 12 节契约条款、6 项 Open question、附录 A schema 名快照 |
+| v1.1 | 2026-12-05 | 新增 `GET /api/home/review` → `getReview` 冻结对应（9.1）；附录 A 追加 `ReviewResponse` / `ReviewWeekView` |
+| v1.2 | 2026-12-05 | 附录 A 补录被漏记的已占用名 `GoalWarning`（`GoalCheckupResponse` 内嵌 record，字段 `{ code, message, suggestion }`，springdoc 按类名独立入 components.schemas）；修正文头版本号与实际修订记录不一致（原写 v1 但已有 v1.1）。**待办**：frontend worktree 的副本仍为 v1.1（且文头误写 v1），本次因工具沙箱只能写 backend 工作区而无法直改，**合流时以本文件为准整体覆盖对侧副本**（整文件级冲突，不做行内合并） |

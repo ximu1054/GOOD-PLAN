@@ -63,25 +63,26 @@
 
 ### Requirement: 归因规则与三行文案
 
-系统 SHALL 用内置固定规则模板生成文案（不引入 Spring AI，沿用 `homepage-goals-tab` 目标体检先例）。规则内部量：`checkedDays` = 周内 status=done 按 `actual_date` 去重天数（降级计入）；漏卡天数、降级天数、补签天数、漏卡星期分布 SHALL 由既有 `check_in` 字段推导（补签判定沿用基线 1.4），**SHALL NOT 新增数据库字段，SHALL NOT 新增仓储查询**（复用 `findByGoalIdAndActualDateBetweenAndStatus` 取 done 记录）。
+系统 SHALL 用内置固定规则模板生成文案（不引入 Spring AI，沿用 `homepage-goals-tab` 目标体检先例）。规则内部量：`checkedDays` = 周内 status=done 按 `actual_date` 去重天数（降级计入）；漏卡天数、降级天数、补签天数 SHALL 由既有 `check_in` 字段推导（补签判定沿用基线 1.4），**SHALL NOT 新增数据库字段，SHALL NOT 新增仓储查询**（复用 `findByGoalIdAndActualDateBetweenAndStatus` 取 done 记录）。
 
-R1→R4 按序**命中第一条即停**；R5 为叠加规则；全不命中走兜底。
+R1 → R2 → R4 按序**命中第一条即停**；R5 为叠加规则；全不命中走兜底。
 
 | 规则 | code | 内部判定 | possibleWhy（对外） | tryNext（对外） |
 | --- | --- | --- | --- | --- |
 | R1 出勤偏低 | `low_attendance` | 漏卡 ≥ 3 天 | 「本周只打卡了 {checkedDays} 天，任务量可能还是偏重」 | 「把每天的任务降到 15 秒能完成的最小动作，先保住节奏」 |
 | R2 全靠最小动作 | `all_downgraded` | `checkedDays >= 1` 且降级占打卡日一半以上 | 「打卡的 {checkedDays} 天里有 {downgradedDays} 天用的是最小动作，状态普遍偏紧」 | 「看看是时间不够还是任务太重，挑一个方向调，而不是硬撑完整量」 |
-| R3 断在固定日子 | `missed_clustered` | 同一个星期几漏卡 ≥ 2 次 | 「没打卡的日子集中在周{X}，那几天可能有固定安排挡着」 | 锚点非空：「试试把它绑到「{anchor}」之后」；锚点为空：「把周{X}的任务绑到一个必做的锚点上」 |
 | R4 靠补签凑 | `mostly_backfill` | 事后补上 ≥ 2 天 | 「本周有 {backfilledDays} 天是事后补上的，当天可能顾不上记」 | 「把打卡挪到当天必然发生的那件事之后，减少回头补的情况」 |
 | R5 完成率偏低（叠加） | `low_rate` | `checkedDays * 2 < 7` | 不产出第二行 | 追加「本周完成率 {ratePercent}%，比想象中低，先从最容易的一天恢复」并入 tryNext |
-| 兜底 | `steady` | R1–R4 全不命中且未触发 R5 | 「节奏平稳，没看出特别的模式」 | 「保持现在的安排就行，不用加量」 |
+| 兜底 | `steady` | R1、R2、R4 全不命中且未触发 R5 | 「节奏平稳，没看出特别的模式」 | 「保持现在的安排就行，不用加量」 |
+
+原 R3「断在固定日子」（`missed_clustered`）**本期经用户 2026-12-05 拍板删除**：一个自然周内每个星期几只出现一次，“同一星期几漏 ≥ 2 次”在单周口径下恒不成立；要成立必须跨周比对，与本能力「不做跨周对比」的既定边界冲突。因此 `ruleHit` SHALL NOT 出现 `missed_clustered`，后端 SHALL NOT 为本能力读取 `goal.anchor`。
 
 `whatHappened` 固定为「打卡 {checkedDays} / 7 天」，与首页 / 进度页既有的「已打卡 X / 应打卡 Y 天」同源同口径， SHALL NOT 重复周区间日期（区间由页面上的周定位行给出）。
 
-#### Scenario: 出勤偏低优先于集中断卡
+#### Scenario: 多条规则同时成立只出最先命中的
 
-- **WHEN** 某周打卡 3 天，其中周二、周四没打，周三、周五、周六没打
-- **THEN** `ruleHit=low_attendance`（R1 先命中，不再输出 R3）
+- **WHEN** 某周打卡 4 天（漏 3 天），且其中 2 天是事后补签
+- **THEN** `ruleHit=low_attendance`（R1 先命中，不再输出 R4）
 
 #### Scenario: 边界值不触发
 
@@ -89,6 +90,8 @@ R1→R4 按序**命中第一条即停**；R5 为叠加规则；全不命中走�
 - **THEN** 不命中 R1
 - **WHEN** 某周打卡 5 天、其中 2 天降级
 - **THEN** 不命中 R2（降级未过半）
+- **WHEN** 某周打卡 5 天、其中 3 天降级
+- **THEN** 命中 R2（降级已过半）
 - **WHEN** 某周只有 1 天是事后补签
 - **THEN** 不命中 R4
 
@@ -99,13 +102,8 @@ R1→R4 按序**命中第一条即停**；R5 为叠加规则；全不命中走�
 
 #### Scenario: 全部规则不命中
 
-- **WHEN** 某周打卡 5 天、无集中模式、降级不过半、补签不足 2 天
+- **WHEN** 某周打卡 5 天、降级不过半、补签不足 2 天
 - **THEN** `ruleHit=steady`，`possibleWhy` 为「节奏平稳，没看出特别的模式」
-
-#### Scenario: 锚点为空时退化
-
-- **WHEN** 命中 R3 且主目标 `anchor` 为空
-- **THEN** `tryNext` 为通用句式「把周{X}的任务绑到一个必做的锚点上」，不出现空引号
 
 ### Requirement: 复盘面板展示
 
