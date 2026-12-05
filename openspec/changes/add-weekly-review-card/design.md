@@ -10,7 +10,7 @@
 
 | 条目 | 结论 | 说明 |
 | --- | --- | --- |
-| 1.1 目标数据模型 | **遵循** | 只读 `goal` 既有字段（`title` / `anchor` / `created_at`），不新增、不修改。 |
+| 1.1 目标数据模型 | **遵循** | 只读 `goal` 既有字段（`created_at` 定周窗口起点）；R3 删除后 `title` / `anchor` 不再读取。不新增、不修改。 |
 | 1.2 主目标选取口径 | **遵循** | 复用 `findFirstByUserIdAndStatusOrderByCreatedAtAsc("dev-user", "active")`；不改口径，无 4.2 连带修订。 |
 | 1.3 统计口径 | **遵循** | 周完成率沿用「已打卡天数 / 应打卡天数、查询层计算、round 取整」口径，只在周窗口内取子区间；不存冗余字段。 |
 | 1.4 打卡记录 | **遵循** | 已打卡 = `status=done` 按 `actual_date` 去重（含降级）；补签判定 = `recorded_at` 日期晚于 `actual_date`；`skipped` 不计入。不新增字段；**不新增仓储查询**——规则只用 done 记录，直接复用既有 `findByGoalIdAndActualDateBetweenAndStatus`（基线 1.4：新增查询前先确认能否复用）。 |
@@ -63,23 +63,24 @@ public record ReviewResponse(
 - 周期性与进度页趋势同起点惯例（周一起算），但**只收录完整落在 `[goal.created_at.toLocalDate(), today]` 区间内的周**（即 `weekStart >= 目标创建日` 且 `weekEnd < today` 的周）：目标创建不满一个完整周时无周报，避免残周误导。本周（进行中的自然周）永不出卡。
 - 取数：**不新增仓储方法**，直接复用 `CheckInRepository` 既有的 `findByGoalIdAndActualDateBetweenAndStatus(goalId, weekStart, weekEnd, "done")`；missed / downgraded / backfilled 均在服务层从这批 done 记录内存推导（7 天窗口减去 done 日期集合即未打卡日）。
 
-### 2.4 归因规则（定稿，含 O2 / O3；对外措辞不提「漏」）
+### 2.4 归因规则（定稿，含 O2；对外措辞不提「漏」）
 
-后端内部量（均不进入 DTO）：`checkedDays` = done 去重天数（降级计入）；`missedDays` = 7 − checkedDays；`downgradedDays` = done 且 `is_downgraded=true` 的去重天数；`backfilledDays` = done 且 `recorded_at.toLocalDate()` 晚于 `actual_date` 的去重天数；`missedWeekdays` = 未打卡日的星期集合；`ratePercent` = `round(checkedDays * 100 / 7)`。
+后端内部量（均不进入 DTO）：`checkedDays` = done 去重天数（降级计入）；`missedDays` = 7 − checkedDays；`downgradedDays` = done 且 `is_downgraded=true` 的去重天数；`backfilledDays` = done 且 `recorded_at.toLocalDate()` 晚于 `actual_date` 的去重天数；`ratePercent` = `round(checkedDays * 100 / 7)`。
 
-按 R1 → R4 顺序**命中第一条即停**；全不命中先记默认结论，再叠加 R5（唯一可与其它规则同时生效的行）：
+按 R1 → R2 → R4 顺序**命中第一条即停**（R3 本期不做，见本节末）；全不命中先记默认结论，再叠加 R5（唯一可与其它规则同时生效的行）：
 
 | 规则 | code | 内部判定（O2 建议阈值） | possibleWhy（第二行） | tryNext（第三行） |
 | --- | --- | --- | --- | --- |
 | R1 出勤偏低 | `low_attendance` | `missedDays >= 3` | 「本周只打卡了 {checkedDays} 天，任务量可能还是偏重」 | 「把每天的任务降到 15 秒能完成的最小动作，先保住节奏」 |
 | R2 全靠最小动作 | `all_downgraded` | `checkedDays >= 1` 且 `downgradedDays * 2 >= checkedDays` | 「打卡的 {checkedDays} 天里有 {downgradedDays} 天用的是最小动作，状态普遍偏紧」 | 「看看是时间不够还是任务太重，挑一个方向调，而不是硬撑完整量」 |
-| R3 断在固定日子 | `missed_clustered` | 某个星期在 `missedWeekdays` 中出现 `>= 2` 次 | 「没打卡的日子集中在周{X}，那几天可能有固定安排挡着」 | O3：锚点非空「试试把它绑到「{anchor}」之后」；锚点为空「把周{X}的任务绑到一个必做的锚点上」 |
 | R4 靠补签凑 | `mostly_backfill` | `backfilledDays >= 2` | 「本周有 {backfilledDays} 天是事后补上的，当天可能顾不上记」 | 「把打卡挪到当天必然发生的那件事之后，减少回头补的情况」 |
-| R5 完成率偏低 | `low_rate` | `checkedDays * 2 < 7`（即 < 50%，**叠加**不抢占 R1–R4） | ——（不产出第二行） | 追加「本周完成率 {ratePercent}%，比想象中低，先从最容易的一天恢复」并入 tryNext |
-| 兜底 | `steady` | R1–R4 全不命中且未触发 R5 | 「节奏平稳，没看出特别的模式」 | 「保持现在的安排就行，不用加量」 |
+| R5 完成率偏低 | `low_rate` | `checkedDays * 2 < 7`（即 < 50%，**叠加**不抢占 R1、R2、R4） | ——（不产出第二行） | 追加「本周完成率 {ratePercent}%，比想象中低，先从最容易的一天恢复」并入 tryNext |
+| 兜底 | `steady` | R1、R2、R4 全不命中且未触发 R5 | 「节奏平稳，没看出特别的模式」 | 「保持现在的安排就行，不用加量」 |
+
+> **R3「断在固定日子」本期删除（用户 2026-12-05 拍板）**：原判定「某个星期几在漏卡日中出现 ≥ 2 次」在单周窗口内恒不成立——一个自然周里每个星期几只出现一次，该分支永远取不到。要让它成立必须跨周比对，与本节末「不做跨周对比」的既定边界冲突，故整条删除（连带 O3 的锚点引用句式一并作废；`goal.anchor` 本能力不再读取）。将来若确需「连着几周都断在同一天」，随新提案重新设计跨周口径。
 
 - `whatHappened`（第一行）固定为「打卡 {checkedDays} / 7 天」——与首页 / 进度页已有的「已打卡 X / 应打卡 Y 天」同源同口径；**不再重复周区间日期**（区间由卡内周定位行给出，同一张卡内不说两遍），也不出现漏卡天数。
-- 边界测试值定死：`missedDays=2` 不触发 R1、`=3` 触发；`checkedDays=4, downgradedDays=2` 触发 R2、`checkedDays=5, downgradedDays=2` 不触发；星期口径固定（周一至周日 →「周一…周日」）；`backfilledDays=1` 不触发 R4。
+- 边界测试值定死：`missedDays=2` 不触发 R1、`=3` 触发；R2 只在打卡 5 天及以上时可达（打卡 4 天必漏 3 天，先被 R1 抢占），故取 `checkedDays=5, downgradedDays=3` 触发、`checkedDays=5, downgradedDays=2` 不触发；`backfilledDays=1` 不触发 R4、`=2` 触发。
 - 已知漏判（写入 spec，同 U8 先例）：规则不看 skipped 单独归因、不做跨周对比——单周固定模板的可接受边界。
 - 措辞审计（硬）：模板中不得出现「漏」「连续」「坚持」「加油」「失败」；可出现的数字只有打卡天数、降级天数、补签天数、完成率。
 
@@ -123,7 +124,7 @@ fetch 模式与 `progressApi` / `goalsApi` 一致；类型全部来自 `api-sche
 
 ## 4. spec delta 拆分（C7）
 
-1. **新增** `specs/weekly-review/spec.md`：端点契约、周窗口口径、六条规则（含边界 Scenario）、页面展示与翻阅 / 空态 / 失败态、视觉约束。
+1. **新增** `specs/weekly-review/spec.md`：端点契约、周窗口口径、五条规则（含边界 Scenario）、页面展示与翻阅 / 空态 / 失败态、视觉约束。
 2. **修改** `specs/homepage-shell/spec.md`（**rework 已于 2026-12-04 归档**，故本增量直接以 `openspec/specs/homepage-shell/spec.md` 现文本为基线），共两条 Requirement：
    - 「底部导航切换面板」：入口清单由 rework 后的"今日/进度/目标 三个可用 tab"改为四个（加回"复盘"）并补 Scenario「切换到复盘」。**这条是遗漏风险点**：rework 明言不改此条，若不一起改，加第 4 入口后规格会自相矛盾。
    - 「图标底部导航」：入口清单由「今日/进度/目标」改为「今日/进度/目标/复盘」共 4 入口等分，“不出现占位入口” Scenario 只余「同伴」；其余句不改。
@@ -132,7 +133,7 @@ fetch 模式与 `progressApi` / `goalsApi` 一致；类型全部来自 `api-sche
    - 入口加回严格走 rework delta 预留的 Migration 路径（“随该能力的变更提案一并把入口加回”），不重开导航结构讨论。
 3. **修改** `specs/visual-theme/spec.md`（共两条 Requirement）：「组件语言」——该条写死底部导航"含 5 个入口"，rework 收缩为 3 入口时未同步，本变更后实为 4 入口；修法是把入口数量交回 `homepage-shell` 单点维护（不重复写数字）。「形状与阴影」——只改 Scenario 里的面板清单（"占位面板"已由 rework 删除、本变更又新增复盘面板），圆角/描边/阴影定义本身不动。
 4. **不修改**：`homepage-today-focus`、`homepage-checkin-action`、`homepage-progress-summary`、`homepage-progress-tab`、`homepage-goals-tab`、`homepage-rejoin-banner`、`homepage-nudge-card`、`http-server`、`api-type-alignment`。
-5. **基线**：本提案实现归档时第 6 节追加 v6 记录，同步 1.5（`ReviewResponse` / `ReviewWeekView`）、1.7（新端点）。除此之外基线正文不改（无新待定契约；1.10 展示禁令**不新增例外**——周报措辞已收敛到禁令之内）。
+5. **基线**：本提案实现归档时第 6 节追加 **v8** 记录（v6 已被 `parallel-dev-contract.md` 占用、v7 已被 1.5 补录 `GoalWarning` 占用），同步 1.5（`ReviewResponse` / `ReviewWeekView`）、1.7（新端点）。除此之外基线正文不改（无新待定契约；1.10 展示禁令**不新增例外**——周报措辞已收敛到禁令之内）。
 
 ## 5. 关键取舍
 
@@ -141,10 +142,10 @@ fetch 模式与 `progressApi` / `goalsApi` 一致；类型全部来自 `api-sche
 | 文案生成位置 | 后端模板 | 归因语义是业务判定，需 Java 单测覆盖边界；前端只展示（与 U8 体检、U6 Nudge 同侧）。 |
 | 返回形态 | 一次返回多周列表 | 翻历史不二次请求；周数据 ≤ 8 × 100 字节量级，无分页必要。 |
 | 残周处理 | 只收录完整周 | 用户拍板"上一个完整周"；半周的完成率会算出吓人的数字。 |
-| 规则结构 | 顺序命中 + R5 叠加，无规则表抽象 | 6 条固定规则直接 if 链最白话；建抽象属 YAGNI。 |
+| 规则结构 | 顺序命中 + R5 叠加，无规则表抽象 | 5 条固定规则直接 if 链最白话；建抽象属 YAGNI。 |
 | `ruleHit` 字段 | 保留 | 有 `NudgeView.ruleHit` 先例，测试断言与排障直接受益；不对外展示。 |
 | 复盘入口导航态 | 转正后取消 55% 弱化 | 壳规格中弱化语义即"未上线"，功能上线后继续弱化反而错误。 |
-| 周报落点 | 不做任何按钮联动 | 用户拍板纯展示；O3 采纳与否只影响第三行文案措辞。 |
+| 周报落点 | 不做任何按钮联动 | 用户拍板纯展示（原 O3 的锚点联动随 R3 删除一并作废）。 |
 
 ## 6. 涉及模块与依赖检查
 
