@@ -1,0 +1,54 @@
+# 数据库约定（database）
+
+对 `backend/src/main/resources/` 下的 `schema.sql`、`data.sql` 及所有 JPA 实体映射强制生效。
+
+## 1. 连接与环境
+
+- MySQL 8，库名 `kuajing`；连接串默认 `jdbc:mysql://localhost:3306/kuajing?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true`。
+- 连接信息只从环境变量覆盖：`DB_URL` / `DB_USERNAME` / `DB_PASSWORD`。**禁止**在代码或脚本里写死生产连接。
+- `serverTimezone=UTC` 属既定配置，不得随手改动——会直接改变 DATETIME 的读写时刻。
+
+## 2. 表结构唯一来源是 schema.sql
+
+- `spring.jpa.hibernate.ddl-auto: none`：**禁止**依赖 JPA 自动建表、改表、删表。
+- 表结构一律写进 `schema.sql`，用 `CREATE TABLE IF NOT EXISTS` 保证可重复执行。
+- 当前无迁移框架（无 Flyway / Liquibase），**且已决定不引入**（2026-12-04 用户拍板：走手写 ALTER，不为表结构变更增加依赖与目录）。不要重复提议引入迁移工具。
+- 因此每次给已有表加列，提案里必须列出「给已存在库执行的那条 `ALTER TABLE` 语句」，并在验证步骤写明「执行后重启、确认列已存在」；不能只改 `CREATE TABLE`——`IF NOT EXISTS` 只对不存在的表生效。
+- 不留无用表、无用列；新增字段必须评估对 today / stats / rejoin / nudge 四个单元的影响。
+
+## 3. 种子数据必须幂等
+
+- `spring.sql.init.mode: always` → `data.sql` **每次启动都会执行**。
+- 写法只允许幂等插入：固定主键 + `INSERT IGNORE`（现状：goal id=1、user_settings id=1）。
+- **禁止**在 `data.sql` 里写 `UPDATE` / `DELETE` 覆盖用户数据，**禁止**塞模拟打卡历史或临时数据（启动一次就永久污染）。
+- 种子态约定：dev-user 一个 active 目标、无打卡记录、干预开关默认开启。
+
+## 4. 现有四张表（不得擅自改结构）
+
+| 表 | 字段 |
+| --- | --- |
+| `goal` | id, user_id, title, description, mini_action, anchor, status, created_at, archived_at |
+| `check_in` | id, goal_id, actual_date, recorded_at, is_downgraded, status |
+| `nudge` | id, goal_id, type, content, triggered_at, status, rule_hit |
+| `user_settings` | id, nudge_enabled |
+
+- 表间不建外键约束（现状如此），一致性由应用层保证；不要单独给新表补 FK 造成风格不一。
+- `goal.status` 取值为 `active` / `archived`；其他状态字段沿用代码中已有常量，不新增未定义取值。
+
+## 5. 索引
+
+- 命名 `idx_<表>_<列组合>`；现有 `idx_check_in_goal_date (goal_id, actual_date)` 与 `idx_nudge_goal_triggered (goal_id, triggered_at)`。
+- 新增查询按等值列在前、范围列在后的顺序建复合索引；不要为低频查询滥加索引。
+
+## 6. 数据不变量（硬底线）
+
+- **断签不清空、不物理删除任何打卡记录**；任何"重置进度"的实现都必须先回提案。
+- 不存冗余的完成率、连续天数等派生字段，一律查询层计算。
+- `streak` 字段可保留但不对外暴露，也不得作为展示依据。
+- 归档只改 `status` 与 `archived_at`，不删行。
+
+## 7. 日期与时区
+
+- `actual_date` 为 DATE，按日期字面值比较，无时区语义。
+- `created_at` / `recorded_at` / `triggered_at` 为 DATETIME，经 JDBC 时区转换；实测 `nudge.triggered_at` 入库为 UTC（本地 09:02 → 库 01:02）。
+- 跨日判定在应用层按服务端时区完成，**禁止**在 SQL 里做 `+8` / `-8` 之类的手工时区加减。

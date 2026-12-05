@@ -17,7 +17,13 @@ boot.log
 .idea/
 *.iml
 .vscode/
-.qoder/
+# Qoder 项目配置（agents / commands / rules / skills）入库，保证 git worktree 检出的目录同样带得上；
+# .qoder 下其余本地产物（缓存、会话数据等）仍不入库
+.qoder/*
+!.qoder/agents/
+!.qoder/commands/
+!.qoder/rules/
+!.qoder/skills/
 .canvas-tmp/
 .trae/
 .screenshots/
