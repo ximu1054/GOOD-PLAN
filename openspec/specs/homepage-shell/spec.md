@@ -18,7 +18,7 @@
 
 ### Requirement: 底部导航切换面板
 
-应用 SHALL 提供"今日 / 进度 / 目标"三个可用 tab，点击后切换对应内容面板并更新导航选中态。
+应用 SHALL 提供"今日 / 进度 / 目标 / 复盘"四个可用 tab，点击后切换对应内容面板并更新导航选中态。
 
 #### Scenario: 切换到进度
 
@@ -31,6 +31,13 @@
 - **WHEN** 用户点击底部导航"目标"
 - **THEN** 内容区展示目标面板
 - **AND** "目标"变为选中态
+
+#### Scenario: 切换到复盘
+
+- **WHEN** 用户点击底部导航"复盘"
+- **THEN** 内容区展示复盘面板（周报卡）
+- **AND** "复盘"变为选中态，其余入口取消选中态
+- **AND** 取数由复盘面板自身发起，壳不取数
 
 ### Requirement: 移动端优先布局
 
@@ -60,13 +67,13 @@
 
 ### Requirement: 图标底部导航
 
-底部导航 SHALL 为浮动胶囊 dock：距底 16px 悬浮、`rounded-pill` + `border-hairline` + `bg-card` + `shadow-dock`、3 个入口等分、内容宽上限 480px 居中；每个入口为「图标 20px + `text-label-sm`」双层结构并配线稿图标（今日/进度/目标）；选中态为 `bg-ink` 实心胶囊 + `text-on-ink` 加粗并保留 aria-current；导航不遮挡内容区。导航 SHALL 只包含能进入真实内容面板的入口，不提供指向占位内容的入口。
+底部导航 SHALL 为浮动胶囊 dock：距底 16px 悬浮、`rounded-pill` + `border-hairline` + `bg-card` + `shadow-dock`、4 个入口等分、内容宽上限 480px 居中；每个入口为「图标 20px + `text-label-sm`」双层结构并配线稿图标（今日/进度/目标/复盘）；选中态为 `bg-ink` 实心胶囊 + `text-on-ink` 加粗并保留 aria-current；导航不遮挡内容区。导航 SHALL 只包含能进入真实内容面板的入口，不提供指向占位内容的入口。
 
 #### Scenario: 查看底部导航
 
 - **WHEN** 用户查看底部导航
-- **THEN** 3 个入口均含 1 个装饰性 svg 图标（aria-hidden）与文字标签
-- **AND** 选中入口为 ink 实心胶囊加粗，未选中入口为 muted 色
+- **THEN** 4 个入口均含 1 个装饰性 svg 图标（aria-hidden）与文字标签
+- **AND** 选中入口为 ink 实心胶囊加粗，未选中入口为 muted 色，无 55% 透明度弱化入口
 
 #### Scenario: 切换 tab 选中态跟随
 
@@ -77,7 +84,7 @@
 #### Scenario: 不出现占位入口
 
 - **WHEN** 用户查看底部导航
-- **THEN** 不存在「复盘」「同伴」入口
+- **THEN** 不存在「同伴」入口
 - **AND** 页面上不出现任何「××功能即将上线」文案
 
 ### Requirement: 内容卡片基座

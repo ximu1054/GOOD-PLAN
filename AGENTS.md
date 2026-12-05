@@ -4,7 +4,7 @@
 
 ## 项目概览
 
-「归队」AI 目标打卡助手（项目代号：Good Plan，仓库 Q-step1），前后端分离架构。核心理念是"反放弃引擎"：断签前干预、断签后无损归队。首页 MVP 已交付并全部归档（今日面板与打卡、补签·如实留痕、进度摘要、低干预提醒、断签归队、目标管理、进度页、首屏信息层次重排）；后续改动仍走 `openspec/changes/` 提案流程。产品方案（调研验证 + 产品大纲 + MVP Spec）见 [docs/归队-AI目标打卡助手-产品方案.md](docs/归队-AI目标打卡助手-产品方案.md)。
+「归队」AI 目标打卡助手（项目代号：Good Plan，仓库 Q-step1），前后端分离架构。核心理念是"反放弃引擎"：断签前干预、断签后无损归队。首页 MVP 已交付并全部归档（今日面板与打卡、补签·如实留痕、进度摘要、低干预提醒、断签归队、目标管理、进度页、首屏信息层次重排、周度归因小结卡）；后续改动仍走 `openspec/changes/` 提案流程。产品方案（调研验证 + 产品大纲 + MVP Spec）见 [docs/归队-AI目标打卡助手-产品方案.md](docs/归队-AI目标打卡助手-产品方案.md)。
 
 ## 技术栈结论（已定）
 
@@ -30,7 +30,7 @@
 | `openspec/changes/` | 进行中的变更三件套（proposal / design / tasks） |
 | `openspec/changes/archive/` | 已完成变更的只读归档（规则见其 README） |
 | `frontend/` | React SPA，`/api` 开发代理指向后端 :8080 |
-| `backend/` | Spring Boot REST API（`GET /api/health` + 今日 / 进度 / 目标 / 提醒 / 归队 五组业务接口）；各接口字段契约以 `openspec/specs/` 对应能力规格为准 |
+| `backend/` | Spring Boot REST API（`GET /api/health` + 今日 / 进度 / 目标 / 提醒 / 归队 / 复盘 六组业务接口）；各接口字段契约以 `openspec/specs/` 对应能力规格为准 |
 | `docs/adr/` | 架构决策记录，按序号递增 |
 | `docs/归队-AI目标打卡助手-产品方案.md` | 产品方案唯一来源：调研验证报告 + 产品大纲 + MVP 开发 Spec |
 

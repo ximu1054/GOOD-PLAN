@@ -6,6 +6,7 @@ import { RejoinBanner } from '@/components/RejoinBanner'
 import { NudgeCard } from '@/components/NudgeCard'
 import { ProgressPage } from '@/components/ProgressPage'
 import { GoalsTab } from '@/components/GoalsTab'
+import { ReviewPage } from '@/components/ReviewPage'
 
 function App() {
   const [tab, setTab] = useState<TabId>('today')
@@ -43,8 +44,10 @@ function App() {
           </div>
         ) : tab === 'progress' ? (
           <ProgressPage onGoToGoals={() => setTab('goals')} />
-        ) : (
+        ) : tab === 'goals' ? (
           <GoalsTab />
+        ) : (
+          <ReviewPage onGoToToday={() => setTab('today')} />
         )}
       </main>
       <BottomNav active={tab} onChange={setTab} />

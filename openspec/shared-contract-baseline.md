@@ -85,10 +85,15 @@ Optional<CheckIn> findFirstByGoalIdAndStatusOrderByActualDateDesc(Long goalId, S
 | `DayCell` | `StatsResponse.DayCell` | `{ date, checkedIn, backfilled }` |
 | `NudgeView` | `NudgeResponse.NudgeView` | `{ content, ruleHit }` |
 | `BackfillRequest` / `BackfillResponse` | 各自 DTO | `{ date }` / `{ date, backfilled }` |
-| `GoalWarning` | `GoalCheckupResponse.GoalWarning` | `{ code, message, suggestion }` |
-| `TodayResponse` / `StatsResponse` / `RejoinResponse` / `NudgeResponse` / `NudgeSettingsRequest` / `CheckInRequest` | 各 DTO | — |
-
-> ⚠️ **本表自 v5 起未随 goals-tab / progress-tab 落地而扩充**：还缺 `GoalResponse` / `GoalsResponse` / `GoalCreateRequest` / `GoalCheckupResponse` / `ProgressResponse` / `MonthHeatmap` / `MonthDay` / `WeekPoint` 八个已占用名。扩充前完整名单暂以 `parallel-dev-contract.md` 附录 A 为准（已按在线 `/v3/api-docs` 校对）；本表补齐待用户确认后另记修订。
+| `GoalResponse` | `GoalResponse` | `{ id, title, description\|null, miniAction\|null, anchor\|null, status, createdAt, archivedAt\|null }` |
+| `GoalsResponse` | `GoalsResponse` | `{ activeGoal: GoalResponse\|null, archivedGoals: GoalResponse[] }` |
+| `GoalCreateRequest` | `GoalCreateRequest` | `{ title, description\|null, miniAction\|null, anchor\|null }` |
+| `GoalCheckupResponse` / `GoalWarning` | 各自 DTO（`GoalWarning` 为内嵌 record，springdoc 独立入 schemas） | `{ warnings: GoalWarning[] }` / `{ code, message, suggestion }` |
+| `ProgressResponse` | `ProgressResponse` | `{ month: MonthHeatmap, trend: WeekPoint[] }` |
+| `MonthHeatmap` / `MonthDay` | `ProgressResponse` 内嵌 | `{ month, ratePercent, checkedDays, dueDays, days }` / `{ date, due, checkedIn, backfilled }` |
+| `WeekPoint` | `ProgressResponse` 内嵌 | `{ weekStart, ratePercent, checkedDays, dueDays }` |
+| `ReviewWeekView` | `ReviewResponse.ReviewWeekView` | `{ weekStart, weekEnd, whatHappened, possibleWhy, tryNext, ruleHit }` |
+| `TodayResponse` / `StatsResponse` / `RejoinResponse` / `NudgeResponse` / `NudgeSettingsRequest` / `CheckInRequest` / `ReviewResponse` | 各 DTO | — |
 
 > ❗ springdoc 按类名生成 `components.schemas.<Name>`。**同名不同结构会导致 schema 冲突或相互覆盖**，前端 `api-schema.d.ts` 会直接错乱。新 DTO 命名必须避开上表全部名称。
 
@@ -103,7 +108,7 @@ Optional<CheckIn> findFirstByGoalIdAndStatusOrderByActualDateDesc(Long goalId, S
 
 ### 1.7 端点命名惯例
 
-现有 9 个端点，除健康检查外**全部挂在 `/api/home/**`**：
+现有 14 个端点，除健康检查外**全部挂在 `/api/home/**`**（与 `api-schema.d.ts` 生成物 paths 逐一对应）：
 
 ```
 GET  /api/health
@@ -111,10 +116,16 @@ GET  /api/home/today
 POST /api/home/check-in
 POST /api/home/check-in/backfill
 GET  /api/home/stats
+GET  /api/home/progress
 GET  /api/home/rejoin
 GET  /api/home/nudge
 PUT  /api/home/nudge/dismiss
 PUT  /api/home/nudge/settings
+GET  /api/home/goals
+POST /api/home/goals
+PUT  /api/home/goals/{id}/archive
+POST /api/home/goals/checkup
+GET  /api/home/review
 ```
 
 ### 1.8 运行环境事实（影响并行验证）
@@ -257,4 +268,5 @@ PUT  /api/home/nudge/settings
 | v4 | 2026-12-04 | 1.10 展示禁令增「已断签 {N} 天」唯一例外条款（限 `homepage-rejoin-banner`，须 12px 弱化、不用语义色、不派生出任何统计）；依据 `unify-block-states-and-terms` 变更 T6.1 |
 | v5 | 2026-12-04 | 按 `add-checkin-backfill` 提案：1.4 补「补签不新增字段」判定口径（`recorded_at` 日期晚于 `actual_date`）；连带把 1.3 响应形状、1.5 已占用 schema 名（新增 `BackfillRequest` / `BackfillResponse`、`DayCell` 加 `backfilled`）、1.7 端点清单改为与实现一致 |
 | v6 | 2026-12-05 | 新增平级文档 `parallel-dev-contract.md`（跨 worktree 并行开发协作层：命名冻结、数据格式、分页、信封、错误码、幂等、四态字典、枚举、函数名对齐、Mock、联调流程）；本文件仍为上位法，第 0 节补用法指引 |
-| v7 | 2026-12-05 | 1.5 补录被漏记的已占用名 `GoalWarning`（用户拍板）；同时登记该表自身的历史缺口（八个 goals-tab / progress-tab 名称未扩充），扩充待确认 |
+| v7 | 2026-12-05 | 按 `add-weekly-review-card` 归档：1.5 已占用 schema 名增 `ReviewResponse` / `ReviewWeekView`；1.7 端点清单增 `GET /api/home/review`；规则能力规格见 `specs/weekly-review`（R3「断在固定日子」经用户 2026-12-05 拍板删除，实际五条规则） |
+| v8 | 2026-12-05 | 合流时一并补齐 1.5 历史欠账（用户确认）：增录 `GoalResponse` / `GoalsResponse` / `GoalCreateRequest` / `GoalCheckupResponse` / `GoalWarning` / `ProgressResponse` / `MonthHeatmap` / `MonthDay` / `WeekPoint` 九个已占用名（含结构，其 中 `GoalWarning` 为后端 worktree v7 起草补录、并表时折进本条）；1.7 端点清单同步为与生成物一致的 14 个（此前漏记 goals 组 4 个 + progress） |

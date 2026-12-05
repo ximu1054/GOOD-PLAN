@@ -63,13 +63,13 @@
 
 #### Scenario: 查看任一内容面板
 
-- **WHEN** 用户查看今日焦点、进度、目标或占位面板
+- **WHEN** 用户查看今日焦点、进度、目标或复盘面板
 - **THEN** 面板为 `rounded-card border border-hairline bg-card shadow-card` 白卡
 - **AND** 阴影为中性色低透明度投影，不使用暖色或纯黑重投影
 
 ### Requirement: 组件语言
 
-主按钮 SHALL 为近黑实心胶囊（`bg-ink text-on-ink`，高度 56px），次按钮为白底 hairline 描边胶囊；底部导航 SHALL 为浮动胶囊 dock（底部 16px 悬浮、全圆角、含 5 个入口、选中项为 ink 实心胶囊）。
+主按钮 SHALL 为近黑实心胶囊（`bg-ink text-on-ink`，高度 56px），次按钮为白底 hairline 描边胶囊；底部导航 SHALL 为浮动胶囊 dock（底部 16px 悬浮、全圆角、选中项为 ink 实心胶囊）。dock 的入口数量与清单 SHALL 以 `homepage-shell` 的「图标底部导航」Requirement 为唯一来源，本条不重复规定数字。
 
 #### Scenario: 查看今日页主操作
 
