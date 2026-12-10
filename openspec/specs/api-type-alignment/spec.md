@@ -48,3 +48,39 @@
 - **WHEN** 某变更新增或修改后端端点/DTO 字段
 - **THEN** 该变更内执行 npm run gen:api 更新 api-schema.d.ts
 - **AND** npm test 与 npm run build 全绿作为归档前置条件
+
+### Requirement: 非普通响应体（流式）的类型来源
+
+后端若提供响应体为分帧推送（如 `text/event-stream`）的端点，其**请求体 DTO 与每一帧的负载 DTO** SHALL 通过显式 OpenAPI 声明进入 `components.schemas`，并使该端点 200 响应的对应 media type 引用到帧 schema；前端消费这些结构时 SHALL 仍以 `components['schemas'][*]` 别名引用，SHALL NOT 手写推送体的字段结构或 interface。帧负载中可空的字段 SHALL 按既有可空写法标注（由 `OpenApiNullabilityConfig` 规范化）。
+
+#### Scenario: 流式端点的帧类型可生成
+
+- **WHEN** 后端在线并拉取 `GET /v3/api-docs`
+- **THEN** `paths["/api/home/assistant/reply"].post` 的 200 响应 content 含 `text/event-stream`，其 schema 解析后有 `type` 与 `text` 两个属性
+- **AND** `components.schemas` 含 `AssistantFrame` / `AssistantAskRequest` / `AssistantTurn`
+- **AND** `AssistantFrame.text` 表达 null 语义
+
+#### Scenario: 前端不手写推送体
+
+- **WHEN** 检查 `assistantApi.ts` 的帧类型定义
+- **THEN** 帧类型为 `components['schemas']['AssistantFrame']` 别名
+- **AND** 不存在手写的推送体 interface 或 `any` 断言
+
+#### Scenario: 计划流式端点的帧类型可生成
+
+- **WHEN** 后端在线并拉取 `GET /v3/api-docs`
+- **THEN** `paths["/api/home/assistant/plan/draft"].post` 的 200 响应 content 含 `text/event-stream`，其 schema 解析后有 `type` 与 `text` 两个属性（与 reply 共用 `AssistantFrame`）
+- **AND** `components.schemas` 含 `PlanDraftRequest` / `PlanProposalRequest` / `PlanProposalResponse` / `ArchiveRef`
+
+#### Scenario: 计划提案可空字段语义
+
+- **WHEN** 检查 `PlanProposalResponse` 的 schema
+- **THEN** `miniAction` / `anchor` / `willArchive` 表达 null 语义（`willArchive` 经 anyOf 包裹 `ArchiveRef`）
+- **AND** `required` 含全部五字段（字段必 present）
+- **AND** 生成的前端类型对应字段含 null 联合且非可选，业务代码以 `components['schemas']['PlanProposalResponse']` 别名引用
+
+#### Scenario: 意图询问加性可空字段（add-plan-intent-offer）
+
+- **WHEN** 后端在线并拉取 `GET /v3/api-docs`
+- **THEN** `AssistantAskRequest.skipPlanIntent` 与 `AssistantFrame.planOffer` 表达 null 语义且进各自 `required`
+- **AND** 生成的前端类型为 `boolean | null` 且非可选；前端消费 planOffer 仍经 `components['schemas']['AssistantFrame']` 别名，不手写字段

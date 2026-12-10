@@ -1,10 +1,13 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import App from './App'
+import { withScrollGeometry } from './testHelpers'
 import { getToday, checkIn } from '@/lib/todayApi'
 import { getStats, getProgress, type ProgressData } from '@/lib/progressApi'
 import { getGoals } from '@/lib/goalsApi'
 import { getReview } from '@/lib/reviewApi'
+import { askAssistant } from '@/lib/assistantApi'
+import { fetchWeather } from '@/lib/weatherApi'
 
 vi.mock('@/lib/todayApi', () => ({ getToday: vi.fn(), checkIn: vi.fn() }))
 vi.mock('@/lib/progressApi', () => ({ getStats: vi.fn(), getProgress: vi.fn() }))
@@ -15,6 +18,8 @@ vi.mock('@/lib/goalsApi', () => ({
   archiveGoal: vi.fn(),
 }))
 vi.mock('@/lib/reviewApi', () => ({ getReview: vi.fn() }))
+vi.mock('@/lib/assistantApi', () => ({ askAssistant: vi.fn() }))
+vi.mock('@/lib/weatherApi', () => ({ fetchWeather: vi.fn() }))
 
 const progress: ProgressData = {
   month: {
@@ -53,6 +58,8 @@ describe('首页壳与底部导航', () => {
       archivedGoals: [],
     })
     vi.mocked(getReview).mockResolvedValue({ weeks: [] })
+    localStorage.clear()
+    vi.mocked(fetchWeather).mockResolvedValue({ city: '北京', condition: '阴', temperature: -4 })
   })
 
   it('打开应用默认选中今日 tab 并展示今日焦点区', async () => {
@@ -129,10 +136,10 @@ describe('首页壳与底部导航', () => {
     expect(date.className).not.toMatch(/shadow-card/)
   })
 
-  it('底部导航四个入口各带图标', () => {
+  it('底部导航五个入口各带图标', () => {
     render(<App />)
     const nav = screen.getByRole('navigation')
-    expect(nav.querySelectorAll('svg')).toHaveLength(4)
+    expect(nav.querySelectorAll('svg')).toHaveLength(5)
   })
 
   it('底部导航为浮动胶囊 dock', () => {
@@ -165,6 +172,47 @@ describe('首页壳与底部导航', () => {
     fireEvent.click(screen.getByRole('button', { name: '进度' }))
     fireEvent.click(screen.getByRole('button', { name: '目标' }))
     expect(getReview).not.toHaveBeenCalled()
+  })
+
+  it('点击助手展示对话面板并更新选中态', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '助手' }))
+    expect(await screen.findByLabelText('想问的内容')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '助手' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: '今日' })).not.toHaveAttribute('aria-current')
+  })
+
+  /**
+   * 审查 A3：滚动类用例都自己造 `<main>`，真实壳的容器一旦换标签或被再套一层滚动容器，
+   * 面板里的 `closest('main')` 会静默拿到 null，跟随整体失效而全量测试仍绿。
+   * 本条走真实壳：切到助手、发一句，断真实 `main` 被推到底。
+   */
+  it('真实壳的内容容器就是面板用来跟随的滚动容器', async () => {
+    vi.mocked(askAssistant).mockImplementation(async (_m, _h, onChunk) => {
+      onChunk('好的，那就先从最小的一步开始。')
+      return { planOffer: false }
+    })
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '助手' }))
+    const input = await screen.findByLabelText('想问的内容')
+    const main = document.querySelector('main') as HTMLElement
+    expect(main).not.toBeNull()
+    const geo = withScrollGeometry(main, 2000)
+
+    fireEvent.change(input, { target: { value: '有没有复盘经验' } })
+    fireEvent.click(screen.getByRole('button', { name: '发送' }))
+
+    await waitFor(() => expect(geo.scrollTop()).toBe(geo.maxScroll()))
+  })
+
+  it('切到助手面板本身不发对话请求（壳不取数）', async () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '进度' }))
+    fireEvent.click(screen.getByRole('button', { name: '目标' }))
+    fireEvent.click(screen.getByRole('button', { name: '复盘' }))
+    fireEvent.click(screen.getByRole('button', { name: '助手' }))
+    await screen.findByLabelText('想问的内容')
+    expect(askAssistant).not.toHaveBeenCalled()
   })
 
   it('底部导航无同伴入口与即将上线文案', () => {
@@ -207,5 +255,38 @@ describe('首页壳与底部导航', () => {
     expect(await screen.findByText('今日已完成')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '今天完成了' })).not.toBeInTheDocument()
     expect(getToday).toHaveBeenCalledTimes(2)
+  })
+
+  // ---- T9：品牌栏天气段集成（home-weather / homepage-shell delta） ----
+
+  it('header 日期旁渲染天气段', async () => {
+    localStorage.setItem('weather-city', '北京')
+    render(<App />)
+    const header = document.querySelector('header') as HTMLElement
+    expect(await within(header).findByRole('button', { name: '北京 阴 -4°' })).toBeInTheDocument()
+  })
+
+  it('切换五个 tab 天气取数只发生一次（壳不取数）', async () => {
+    localStorage.setItem('weather-city', '北京')
+    render(<App />)
+    await screen.findByRole('button', { name: '北京 阴 -4°' })
+    for (const tab of ['进度', '目标', '复盘', '助手', '今日']) {
+      fireEvent.click(screen.getByRole('button', { name: tab }))
+    }
+    expect(fetchWeather).toHaveBeenCalledTimes(1)
+  })
+
+  it('无城市时品牌栏为日期 + 设城市下拉框', async () => {
+    render(<App />)
+    const header = document.querySelector('header') as HTMLElement
+    expect(await within(header).findByRole('combobox')).toBeInTheDocument()
+    expect(within(header).getByRole('option', { name: '设城市' })).toBeInTheDocument()
+    expect(fetchWeather).not.toHaveBeenCalled()
+  })
+
+  it('品牌栏整行 whitespace-nowrap（320px 不折行的结构保障）', () => {
+    render(<App />)
+    const header = document.querySelector('header') as HTMLElement
+    expect(header.className).toMatch(/whitespace-nowrap/)
   })
 })

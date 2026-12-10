@@ -39,9 +39,11 @@
 
 springdoc 按**类名**生成 `components.schemas.<Name>`，同名不同结构会互相覆盖，直接搞乱前端生成物。新 DTO 必须避开下列已占用名称：
 
-`GoalView`、`TodayView`、`DayCell`、`NudgeView`、`TodayResponse`、`StatsResponse`、`RejoinResponse`、`NudgeResponse`、`NudgeSettingsRequest`、`CheckInRequest`、`GoalResponse`、`GoalsResponse`、`GoalCreateRequest`、`GoalCheckupResponse`、`ProgressResponse`、`MonthHeatmap`、`MonthDay`、`WeekPoint`
+`GoalView`、`TodayView`、`DayCell`、`NudgeView`、`BackfillRequest`、`BackfillResponse`、`GoalResponse`、`GoalsResponse`、`GoalCreateRequest`、`GoalCheckupResponse`、`GoalWarning`、`ProgressResponse`、`MonthHeatmap`、`MonthDay`、`WeekPoint`、`ReviewResponse`、`ReviewWeekView`、`AssistantAskRequest`、`AssistantTurn`、`AssistantFrame`、`TodayResponse`、`StatsResponse`、`RejoinResponse`、`NudgeResponse`、`NudgeSettingsRequest`、`CheckInRequest`、`WeatherResponse`
 
-嵌套 record 以内部类名生成（如 `ProgressResponse.MonthDay` → `MonthDay`），命名时同样要查重。
+嵌套 record 以内部类名生成（如 `ProgressResponse.MonthDay` → `MonthDay`、`AssistantAskRequest.AssistantTurn` → `AssistantTurn`），命名时同样要查重。
+
+上表共 27 个，与 `openspec/shared-contract-baseline.md` 1.5 逐一对应（**以基线为权威源**）。新增 DTO 的变更归档时必须同步本表与基线 1.5；此前本表漏记 8 个已占用名（补签 2 个、目标体检 1 个、复盘 2 个、助手 3 个），2026-12-08 经用户确认补齐；2026-12-09 按 add-weather-badge 归档增 `WeatherResponse`。
 
 ## 6. 前后端联动
 

@@ -1,6 +1,6 @@
 # 前后端并行开发契约（worktree 隔离协作层）
 
-> **版本**：v1.2 · 2026-12-05
+> **版本**：v1.5 · 2026-12-08
 > **适用**：`frontend/` 与 `backend/` 拆入独立 git worktree 物理隔离后，任何涉及两端接口的变更提案与实现。
 > **约束力**：**强制**。双方并行开发期间只认本契约；与本契约冲突的临时约定无效。
 > **上位法**：[shared-contract-baseline.md](shared-contract-baseline.md)。本文件只管「跨 worktree 协作层」，不重定义基线事实；两者冲突以 baseline 为准。
@@ -69,6 +69,9 @@
 | 400 | 补签未来日 | `CheckInService` 第 51 行 |
 | 400 | 补签今天 | `CheckInService` 第 54 行 |
 | 400 | 补签日早于目标创建日 | `CheckInService` 第 57 行 |
+| 400 | 助手提问 `message` 去首尾空白后为空（含 null） | `AssistantService.normalizeMessage` 第 63–64 行 |
+| 400 | 计划草案 `goalText` 去首尾空白后为空（含 null） | `PlanService.normalize` |
+| 400 | 计划提案 `goalText` 或 `planText` 去首尾空白后为空（含 null） | `PlanService.proposal` |
 | 404 | 现状代码**无主动 404**，仅路径不存在时 Spring 默认 404；将来「资源 id 不存在」改抛 404 需走契约变更（Q3） | — |
 | 409 | 已有 active 目标仍创建 | `GoalService` 第 59 行 |
 | 409 | 归档：目标不存在或已归档（共用同一 409） | `GoalService` 第 77–78 行 |
@@ -100,6 +103,16 @@
 | `getProgress` / GET `/api/home/progress` | 非 2xx | `请求失败：${status}` | progressApi 第 17 行 |
 | `getNudge` / `dismissNudge` / `setNudgeEnabled` | 非 2xx | `请求失败：${status}` | nudgeApi 第 8/16/27 行 |
 | `getRejoin` / GET `/api/home/rejoin` | 非 2xx | `请求失败：${status}` | rejoinApi 第 8 行 |
+| `askAssistant` / POST `/api/home/assistant/reply` | 非 2xx / 无响应体 | 发送失败，请重试 | assistantApi 第 29 行 |
+| | fetch 抛异常（网络不可达） | 发送失败，请重试 | assistantApi 第 52–53 行 |
+| | 流结束但未收到 `end` 帧（截断） | 发送失败，请重试 | assistantApi 第 51 行 |
+| `requestPlanDraft` / POST `/api/home/assistant/plan/draft` | 非 2xx / 无响应体 / 网络异常 / 无 `end` 帧 | 发送失败，请重试（与 askAssistant 同口径） | assistantApi |
+| `requestPlanProposal` / POST `/api/home/assistant/plan/proposal` | 非 2xx / 网络异常 | 发送失败，请重试 | assistantApi |
+| `executePlan`（编排，复用 goals 接口） | 归档失败 | 归档失败，请重试（透传 archiveGoal） | assistantApi |
+| | 无归档时创建失败 | 提交失败，请重试（透传 createGoal） | assistantApi |
+| | 归档已成功而创建失败 | 已归档旧目标但创建失败，请重试创建（重试只补创建） | assistantApi `ARCHIVE_THEN_CREATE_FAILURE` |
+
+- 助手三种失败情形**共用同一句文案**（不分支、不回显裸状态码）：已收到的半句由调用方保留并一次性补齐，详见 `specs/ai-planning-chat`「逐段呈现与在途、失败态」。
 
 - **流程约束**：新状态码或新提示文案必须**先进本表（对应变更提案），再落 `xxxApi.ts` 代码**；代码不得先于契约出现新的 `res.status === xxx` 分支。
 - 已知不一致点：8 个读取函数仍回显裸 `请求失败：${status}`，与 `goalsApi` 的友好文案不统一，是否收敛见 Q5。
@@ -152,6 +165,8 @@
 | `nudge.status` | `pending` / `shown` / `dismissed`（**内部态，不出现在任何响应 DTO，不外泄**） | `NudgeService` 第 27–29 行 |
 | `NudgeView.ruleHit` | `weekday:<DayOfWeek大写>`（如 `weekday:MONDAY`）或 `recent_low` | `NudgeService.detectRuleHit` 第 154/160 行 |
 | `GoalWarning.code` | `volume_too_large` / `missing_mini_action` | `GoalService.checkup` 第 93/100 行 |
+| `AssistantFrame.type` | `chunk`（带文本增量）/ `end`（标记本轮结束，`text` 为 null） | `AssistantFrame` 第 19–20 行常量 |
+| `AssistantTurn.role` | `user` / `assistant`（其他值后端裁剪时忽略，不报错） | `AssistantService` 第 77 行 |
 
 ### 8.2 约束条款
 
@@ -165,7 +180,7 @@
 
 ## 9. 函数名对齐
 
-### 9.1 冻结对应表（14 端点 / 13 前端函数，2026-12-05 两侧代码独立核实一致）
+### 9.1 冻结对应表（17 端点 / 16 前端函数，2026-12-08 随 `add-case-grounded-plan-flow` 核实）
 
 | 端点 | 前端函数（文件） | 请求 schema | 返回 schema |
 | --- | --- | --- | --- |
@@ -184,8 +199,13 @@
 | PUT `/api/home/goals/{id}/archive` | `archiveGoal`（goalsApi） | — | `GoalResponse` |
 | POST `/api/home/goals/checkup` | `checkupGoal`（goalsApi） | `GoalCreateRequest` | `GoalCheckupResponse` |
 | GET `/api/home/review` | `getReview`（reviewApi） | — | `ReviewResponse` |
+| POST `/api/home/assistant/reply` | `askAssistant`（assistantApi） | `AssistantAskRequest` | `AssistantFrame` 帧流（`text/event-stream`，非单一 JSON 响应体） |
+| POST `/api/home/assistant/plan/draft` | `requestPlanDraft`（assistantApi） | `PlanDraftRequest` | `AssistantFrame` 帧流（帧契约与 reply 一致，只读） |
+| POST `/api/home/assistant/plan/proposal` | `requestPlanProposal`（assistantApi） | `PlanProposalRequest` | `PlanProposalResponse`（只读） |
 
 ※ 存量例外：`checkIn` 未带资源后缀（规则上应为 `checkInToday`）。改名连带全部测试桩、收益低，**维持不改**，仅在此标注。
+
+> 执行编排 `executePlan`（assistantApi）不对应新端点：第二次确认后顺序调既有 `archiveGoal` + `createGoal`，零新写库端点（baseline v11）。
 
 ### 9.2 命名规则与新接口流程
 
@@ -240,9 +260,9 @@
 | Q5 | 8 个 GET 的 `请求失败：${status}` 是否统一为「加载失败，请稍后重试」 | 前端倾向统一；属代码改动，走后续提案 |
 | Q6 | `openapi.json` 快照存放：主仓 `openspec/contracts/` / 后端仓根 / 第三仓库 | 主仓 `openspec/contracts/`，与 baseline 同处，两 worktree 共享读 |
 
-## 附录 A：已占用 OpenAPI schema 名快照（2026-12-05）
+## 附录 A：已占用 OpenAPI schema 名快照（2026-12-08）
 
-`GoalView`、`TodayView`、`DayCell`、`NudgeView`、`BackfillRequest`、`BackfillResponse`、`TodayResponse`、`StatsResponse`、`RejoinResponse`、`NudgeResponse`、`NudgeSettingsRequest`、`CheckInRequest`、`GoalResponse`、`GoalsResponse`、`GoalCreateRequest`、`GoalCheckupResponse`、`GoalWarning`、`ProgressResponse`、`MonthHeatmap`、`MonthDay`、`WeekPoint`、`ReviewResponse`、`ReviewWeekView`
+`GoalView`、`TodayView`、`DayCell`、`NudgeView`、`BackfillRequest`、`BackfillResponse`、`TodayResponse`、`StatsResponse`、`RejoinResponse`、`NudgeResponse`、`NudgeSettingsRequest`、`CheckInRequest`、`GoalResponse`、`GoalsResponse`、`GoalCreateRequest`、`GoalCheckupResponse`、`GoalWarning`、`ProgressResponse`、`MonthHeatmap`、`MonthDay`、`WeekPoint`、`ReviewResponse`、`ReviewWeekView`、`AssistantAskRequest`、`AssistantTurn`、`AssistantFrame`、`PlanDraftRequest`、`PlanProposalRequest`、`PlanProposalResponse`、`ArchiveRef`
 
 > 权威名单以 baseline 1.5 + api-conventions §5 为准，本快照仅为并行期的快速查重副本；两处不一致时以规则文件为准并回头修订本附录。
 
@@ -253,3 +273,6 @@
 | v1 | 2026-12-05 | 初版：由 backend-agent 与 frontend-agent 分别起草并交叉核实；含 12 节契约条款、6 项 Open question、附录 A schema 名快照 |
 | v1.1 | 2026-12-05 | 新增 `GET /api/home/review` → `getReview` 冻结对应（9.1）；附录 A 追加 `ReviewResponse` / `ReviewWeekView` |
 | v1.2 | 2026-12-05 | 附录 A 补录被漏记的已占用名 `GoalWarning`（`GoalCheckupResponse` 内嵌 record，字段 `{ code, message, suggestion }`，springdoc 按类名独立入 components.schemas）；修正文头版本号与实际修订记录不一致（原写 v1 但已有 v1.1）。**待办**：frontend worktree 的副本仍为 v1.1（且文头误写 v1），本次因工具沙箱只能写 backend 工作区而无法直改，**合流时以本文件为准整体覆盖对侧副本**（整文件级冲突，不做行内合并） |
+| v1.3 | 2026-12-07 | 按 `add-ai-planning-chat` 归档（与 baseline v9 同步）：5.1 增空 `message` 的 400 分支；5.2 增 `askAssistant` 三种失败情形共用「发送失败，请重试」的映射；8.1 增 `AssistantFrame.type`（`chunk` / `end`）与 `AssistantTurn.role`（`user` / `assistant`）两个枚举；9.1 冻结行增至 15 端点 / 14 函数（新行 `POST /api/home/assistant/reply` → `askAssistant`，返回为帧流而非单一 JSON）；附录 A 追加 `AssistantAskRequest` / `AssistantTurn` / `AssistantFrame`。本轮**不新增 Open question**；流式响应体的类型来源约束已入 `specs/api-type-alignment`，8.2.5（宽 `string` + 前端防御）对 `type` / `role` 同样适用 |
+| v1.4 | 2026-12-08 | 按 `add-case-grounded-plan-flow`（与 baseline v11 同步）：5.1 增 plan/draft 与 plan/proposal 的空参 400 分支；5.2 增 `requestPlanDraft` / `requestPlanProposal` / `executePlan` 映射（含半落地文案「已归档旧目标但创建失败，请重试创建」）；9.1 冻结行增至 17 端点 / 16 函数（新增 plan/draft 帧流与 plan/proposal JSON 两行，执行编排 `executePlan` 复用既有 goals 接口、零新写库端点）；附录 A 追加 `PlanDraftRequest` / `PlanProposalRequest` / `PlanProposalResponse` / `ArchiveRef`；重导 `openspec/contracts/openapi.json` 快照。本轮不新增 Open question、不改枚举字典（计划流程无新枚举值） |
+| v1.5 | 2026-12-08 | 按 `add-plan-intent-offer`（与 baseline v12 同步）：`AssistantAskRequest` 增可空 `skipPlanIntent`、`AssistantFrame` 增可空 `planOffer`（仅 offer 收尾帧 true）；`askAssistant` 增第四参 skipPlanIntent、返回 `{planOffer}`（函数名不变，9.1 冻结不破坏）；5.1/5.2/8.1/9.1 端点与枚举零新增（offer 非错误分支、无新枚举）；快照重导。意图询问优先于 A1、无钥匙退说法清单 |

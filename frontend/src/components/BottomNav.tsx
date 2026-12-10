@@ -1,14 +1,15 @@
-import { BookOpen, ChartNoAxesColumn, Sun, Target, type LucideIcon } from 'lucide-react'
+import { BookOpen, Bot, ChartNoAxesColumn, Sun, Target, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-export type TabId = 'today' | 'progress' | 'goals' | 'review'
+export type TabId = 'today' | 'progress' | 'goals' | 'review' | 'assistant'
 
 const items: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: 'today', label: '今日', icon: Sun },
   { id: 'progress', label: '进度', icon: ChartNoAxesColumn },
   { id: 'goals', label: '目标', icon: Target },
   { id: 'review', label: '复盘', icon: BookOpen },
+  { id: 'assistant', label: '助手', icon: Bot },
 ]
 
 export function BottomNav({

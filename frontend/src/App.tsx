@@ -7,6 +7,8 @@ import { NudgeCard } from '@/components/NudgeCard'
 import { ProgressPage } from '@/components/ProgressPage'
 import { GoalsTab } from '@/components/GoalsTab'
 import { ReviewPage } from '@/components/ReviewPage'
+import { AssistantPage } from '@/components/AssistantPage'
+import { WeatherBadge } from '@/components/WeatherBadge'
 
 function App() {
   const [tab, setTab] = useState<TabId>('today')
@@ -17,14 +19,17 @@ function App() {
 
   return (
     <div className="mx-auto flex h-dvh max-w-120 flex-col">
-      <header className="flex items-center justify-between px-5 pt-5 pb-3">
+      <header className="flex items-center justify-between whitespace-nowrap px-5 pt-5 pb-3">
         <div className="flex items-center gap-1">
           <span className="font-headline text-card-title text-ink">归队</span>
           <span className="mt-2 inline-block h-2 w-2 rounded-pill bg-dot-accent" aria-hidden="true" />
         </div>
-        <span className="font-mono text-mono-sm text-muted tabular-nums">
-          {dateLabel}
-        </span>
+        <div className="flex items-center gap-1">
+          <span className="font-mono text-mono-sm text-muted tabular-nums">
+            {dateLabel}
+          </span>
+          <WeatherBadge />
+        </div>
       </header>
       <main className="flex-1 overflow-y-auto px-4 pt-2 pb-28">
         {tab === 'today' ? (
@@ -46,8 +51,10 @@ function App() {
           <ProgressPage onGoToGoals={() => setTab('goals')} />
         ) : tab === 'goals' ? (
           <GoalsTab />
-        ) : (
+        ) : tab === 'review' ? (
           <ReviewPage onGoToToday={() => setTab('today')} />
+        ) : (
+          <AssistantPage />
         )}
       </main>
       <BottomNav active={tab} onChange={setTab} />

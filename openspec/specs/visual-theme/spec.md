@@ -63,7 +63,7 @@
 
 #### Scenario: 查看任一内容面板
 
-- **WHEN** 用户查看今日焦点、进度、目标或复盘面板
+- **WHEN** 用户查看今日焦点、进度、目标、复盘或助手面板
 - **THEN** 面板为 `rounded-card border border-hairline bg-card shadow-card` 白卡
 - **AND** 阴影为中性色低透明度投影，不使用暖色或纯黑重投影
 
@@ -82,6 +82,12 @@
 - **WHEN** 用户切换到任意 tab
 - **THEN** dock 悬浮于内容之上且左右留白，选中入口为 ink 实心胶囊
 - **AND** dock 不遮挡最后一张卡片
+
+#### Scenario: 计划确认卡片
+
+- **WHEN** 查看助手面板的计划草案确认卡片与提案卡片（add-case-grounded-plan-flow）
+- **THEN** 卡片复用白卡基座（`rounded-card border border-hairline bg-card shadow-card`），按钮为既有胶囊（`pill` / `pill-outline`）
+- **AND** 只用 v2 色板 token 与七级字阶，不引入新色相、不新增循环动效
 
 ### Requirement: 块级状态三件套
 

@@ -16,9 +16,64 @@ spring:
   sql:
     init:
       mode: always
+  # C1（使降级矩阵「超时」路径可达）：给模型出网调用设硬超时，避免单次请求无限挂起。
+  # DashScope 的 .call() 复用 Boot 自动装配的 RestClient，其超时由 spring.http.client.* 经
+  # ClientHttpRequestFactorySettings 注入（已 javap 核实 HttpClientAutoConfiguration→RestClientAutoConfiguration→DashScopeApi 链路）。
+  http:
+    client:
+      connect-timeout: 3s
+      read-timeout: 20s
+  ai:
+    # C1：收紧 Spring AI 重试（starter 默认 max-attempts=10 + 指数退避，最坏可阻塞约 19 分钟）。
+    # spring-ai-autoconfigure-retry 为 dashscope starter 的传递依赖（已核实），故此配置驱动 chat/embedding 的 RetryTemplate。
+    # 出网失败快速耗尽重试后由 AssistantService.compose catch 退回模板，请求不长时间悬挂。
+    retry:
+      max-attempts: 2
+      backoff:
+        initial-interval: 1s
+        multiplier: 2
+        max-interval: 2s
+    dashscope:
+      # 无密钥时落到占位值，让 DashScope 自动配置能构造 bean（永不实际调用）；
+      # 真正是否启用 RAG 由 DASHSCOPE_API_KEY 是否配置门控（见 assistant/rag/RagConfig）
+      api-key: ${DASHSCOPE_API_KEY:sk-not-configured}
+      # M3：型号显式落盘（design 2.2 要求随 T8 落盘）；不写则吃 starter 默认，显式声明避免默认漂移
+      chat:
+        options:
+          model: qwen-plus
+      embedding:
+        options:
+          model: text-embedding-v3
+
+# RAG 知识库：向量文件落地路径与检索条数。仅在 DASHSCOPE_API_KEY 非空时由 RagConfig 装配并绑定这两项（见上）；
+# 向量文件默认落 ./data/（已 gitignore），不入库、不进 git
+assistant:
+  rag:
+    vector-file: ${ASSISTANT_VECTOR_FILE:./data/assistant-vector-store.json}
+    # 独立案例向量库（add-case-grounded-plan-flow）：与事实库分文件持久化，同样落 ./data/（已 gitignore）
+    case-vector-file: ${ASSISTANT_CASE_VECTOR_FILE:./data/assistant-case-store.json}
+    top-k: 4
+
+# 高德天气（home-weather）：钥匙只从环境变量 AMAP_API_KEY 来，占位空串即未配置（端点 503 零出网）；
+# 真钥匙绝不入代码 / 配置默认值 / git
+amap:
+  weather:
+    key: ${AMAP_API_KEY:}
+
+# 博查 Web Search（add-assistant-experience-search）：钥匙只从环境变量 BOCHA_API_KEY 来，占位空串即未配置（退内置经验书架、零出网）；
+# 真钥匙绝不入代码 / 配置默认值 / git
+bocha:
+  search:
+    key: ${BOCHA_API_KEY:}
 
 # 锁定 OpenAPI 3.1：可空 $ref 字段由 OpenApiNullabilityConfig 规范化为 anyOf 包裹；
 # 3.0 下 $ref 并列 nullable 会被规范忽略，无法表达 goal 可空语义
 springdoc:
   api-docs:
     version: openapi_3_1
+
+# 密钥安全：Spring AI 重试监听器会把异常消息（可能回声 Authorization 头含密钥）打进 WARN，
+# 违反「密钥绝不入日志」红线；关闭该框架日志，降级可观测性由 AssistantService 自带脱敏 warn 承担。
+logging:
+  level:
+    org.springframework.ai.retry.autoconfigure.SpringAiRetryAutoConfiguration: off

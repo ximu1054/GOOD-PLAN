@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { describe, it, expect } from 'vitest'
 import { BottomNav } from './BottomNav'
 
@@ -26,5 +26,19 @@ describe('底部导航激活入口的悬停字色', () => {
 
     expect(today.className).not.toContain('bg-ink')
     expect(today.className).not.toContain('hover:text-on-ink')
+  })
+
+  /** 对应 homepage-shell 增量：导航第 5 个真实入口「助手」，与其他入口同等强度（不弱化） */
+  it('五个入口含助手，选中时同样为实心胶囊且保留反白悬停色', () => {
+    render(<BottomNav active="assistant" onChange={() => {}} />)
+
+    const nav = screen.getByRole('navigation')
+    expect(within(nav).getAllByRole('button')).toHaveLength(5)
+
+    const assistant = screen.getByRole('button', { name: /助手/ })
+    expect(assistant).toHaveAttribute('aria-current', 'page')
+    expect(assistant.className).toContain('bg-ink')
+    expect(assistant.className).toContain('hover:text-on-ink')
+    expect(assistant.className).not.toMatch(/\sopacity-/)
   })
 })

@@ -116,6 +116,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/home/assistant/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 助手流式回复
+         * @description 逐帧推送 data:{AssistantFrame}，收尾一帧 type=end；只读不写库。
+         */
+        post: operations["reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/assistant/plan/proposal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 计划提案（结构化目标字段）
+         * @description 把确认后的计划转成 {title, description, miniAction, anchor} + willArchive 归档提示；只读不写库。
+         */
+        post: operations["planProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/assistant/plan/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 计划草案（案例接地）
+         * @description 逐帧推送 data:{AssistantFrame}，收尾一帧 type=end；帧契约与 reply 一致；只读不写库。
+         */
+        post: operations["planDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/home/weather": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["current"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/home/today": {
         parameters: {
             query?: never;
@@ -277,6 +353,45 @@ export interface components {
             /** Format: date */
             date: string;
             backfilled: boolean;
+        };
+        AssistantFrame: {
+            type: string;
+            text: string | null;
+            planOffer: boolean | null;
+        };
+        AssistantAskRequest: {
+            message: string;
+            history: components["schemas"]["AssistantTurn"][] | null;
+            skipPlanIntent: boolean | null;
+        };
+        AssistantTurn: {
+            role: string;
+            text: string;
+        };
+        ArchiveRef: {
+            /** Format: int64 */
+            id: number;
+            title: string;
+        };
+        PlanProposalResponse: {
+            title: string;
+            description: string;
+            miniAction: string | null;
+            anchor: string | null;
+            willArchive: components["schemas"]["ArchiveRef"] | null;
+        };
+        PlanProposalRequest: {
+            goalText: string;
+            planText: string;
+        };
+        PlanDraftRequest: {
+            goalText: string;
+        };
+        WeatherResponse: {
+            city: string;
+            condition: string;
+            /** Format: int32 */
+            temperature: number;
         };
         GoalView: {
             title: string;
@@ -541,6 +656,100 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["BackfillResponse"];
+                };
+            };
+        };
+    };
+    reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantAskRequest"];
+            };
+        };
+        responses: {
+            /** @description SSE 流：0 至多个 chunk 帧后恰有一个 end 帧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AssistantFrame"];
+                };
+            };
+        };
+    };
+    planProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanProposalRequest"];
+            };
+        };
+        responses: {
+            /** @description 计划提案 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanProposalResponse"];
+                };
+            };
+        };
+    };
+    planDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description SSE 流：0 至多个 chunk 帧后恰有一个 end 帧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["AssistantFrame"];
+                };
+            };
+        };
+    };
+    current: {
+        parameters: {
+            query?: {
+                city?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WeatherResponse"];
                 };
             };
         };
