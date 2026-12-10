@@ -1,0 +1,46 @@
+﻿== 密钥泄漏自查（编码感知；只报次数，不报值）==
+环境变量中长度>=8 的真钥匙个数 = 1
+真钥匙名称 = DASHSCOPE_API_KEY
+
+t1-probe-run1.log
+    编码=UTF-16LE 字节=20136 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t1-probe-run2.log
+    编码=UTF-16LE 字节=19558 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t1-probe-run3.log
+    编码=UTF-16LE 字节=19972 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t10-frontend-npm-build.log
+    编码=UTF-8 字节=8258 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t10-frontend-npm-test.log
+    编码=UTF-8 字节=3114 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t10-mvn-full-no-keys.log
+    编码=UTF-8 字节=97550 | 首行以PROBE开头=YES | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+    首行原文="PROBE DASHSCOPE=False BOCHA=False AMAP=False"
+t10-mvn-full-with-keys.log
+    编码=UTF-8 字节=97557 | 首行以PROBE开头=YES | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+    首行原文="PROBE DASHSCOPE=True(len=35) BOCHA=False AMAP=False"
+t2-t4-first-run.log
+    编码=UTF-16LE 字节=24014 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t5-green-after-restore.log
+    编码=UTF-16LE 字节=23140 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t5-red-checkin.log
+    编码=UTF-16LE 字节=30348 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t5-red-goal.log
+    编码=UTF-16LE 字节=24604 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t5-red-nudge-a.log
+    编码=UTF-16LE 字节=25256 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t5-red-nudge-b.log
+    编码=UTF-16LE 字节=21834 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t6-green-after-restore.log
+    编码=UTF-16LE 字节=23138 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+t6-red-validate.log
+    编码=UTF-16LE 字节=423358 | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0]
+
+日志总数=15（其中 UTF-16LE=11，UTF-8=4）
+全部日志真钥匙出现总次数（双解码取最大）= 0  ✅ 无泄漏
+
+== surefire 报告计数（核实 43/361 与全量 359 的差异）==
+surefire .txt 报告总数=43
+逐类累加: Tests run=361 Failures=0 Errors=0 Skipped=0
+陈旧报告（源文件已删除）: com.kuajing.backend.RepoLayerProbeTest.txt (Tests run=2)
+剔除陈旧后: 测试类数=42 Tests run=359
+取数测试类: com.kuajing.backend.checkin.CheckInRepositoryTest.txt, com.kuajing.backend.goal.GoalRepositoryTest.txt, com.kuajing.backend.nudge.NudgeRepositoryTest.txt

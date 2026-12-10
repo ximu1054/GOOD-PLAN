@@ -1,0 +1,77 @@
+== 密钥泄漏自查（编码感知；只报次数，不报值）==
+被检查的真钥匙个数 = 1
+  真钥匙名称 = DASHSCOPE_API_KEY（len=35，值不打印）
+内存内阳性对照（不落盘）: 合成串命中=1 / 期望=1 ✅ 搜索函数对真钥匙值有效
+INDEX.md
+    字节=6265 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 165 / other: 0), "add-repository-layer-tests"=1 命中=165 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+db-snapshot-00-baseline.txt
+    字节=3335 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 54 / other: 0), "goal"=2 命中=54 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+db-snapshot-01-t7-before.txt
+    字节=3335 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 54 / other: 0), "goal"=2 命中=54 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+db-snapshot-02-t7-after.txt
+    字节=3335 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 54 / other: 0), "goal"=2 命中=54 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+db-snapshot-03-final-residue-check.txt
+    字节=4027 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 65 / other: 0), "goal"=4 命中=65 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+db-snapshot-04-post-hardening.txt
+    字节=4310 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 76 / other: 0), "goal"=4 命中=76 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+deviations-and-gaps.md
+    字节=16227 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 355 / other: 0), "Tests run:"=1 命中=355 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+findings-for-followup.md
+    字节=15760 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 345 / other: 0), "goal"=14 命中=345 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+src-main-sha256-00-baseline.txt
+    字节=8618 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 505 / other: 0), "goal"=8 命中=505 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+src-main-sha256-99-final.txt
+    字节=8618 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 505 / other: 0), "goal"=8 命中=505 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t1-probe-report.md
+    字节=6251 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 222 / other: 0), "Tests run:"=2 命中=222 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t1-probe-run1.log
+    字节=20136 | 有效解码=UTF-16LE(NUL utf8=10031,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 713 / other: 0), "Tests run:"=2 命中=713 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t1-probe-run2.log
+    字节=19558 | 有效解码=UTF-16LE(NUL utf8=9764,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 679 / other: 0), "Tests run:"=2 命中=679 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t1-probe-run3.log
+    字节=19972 | 有效解码=UTF-16LE(NUL utf8=9970,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 698 / other: 0), "Tests run:"=2 命中=698 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t10-frontend-npm-build.log
+    字节=8258 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 496 / other: 0), "vite"=2 命中=496 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t10-frontend-npm-test.log
+    字节=3114 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 106 / other: 0), "goal"=1 命中=106 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t10-log-encoding-positive-control.txt
+    字节=2409 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 25 / other: 0), "Tests run:"=1 命中=25 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t10-log-security-audit.txt
+    字节=2933 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 92 / other: 0), "goal"=2 命中=92 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t10-mvn-full-no-keys.log
+    字节=97312 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 6237 / other: 0), "Tests run:"=43 命中=6237 ✅ | 首行以PROBE开头=YES | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+    首行原文="PROBE DASHSCOPE=False BOCHA=False AMAP=False"
+t10-mvn-full-with-keys.log
+    字节=97642 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 6237 / other: 0), "Tests run:"=43 命中=6237 ✅ | 首行以PROBE开头=YES | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+    首行原文="PROBE DASHSCOPE=True(len=35) BOCHA=False AMAP=False"
+t10-regression-report.md
+    字节=19908 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 576 / other: 0), "Tests run:"=13 命中=576 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t11-hardening-3classes.log
+    字节=11613 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 787 / other: 0), "Tests run:"=4 命中=787 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t2-t4-first-run.log
+    字节=24014 | 有效解码=UTF-16LE(NUL utf8=11961,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 833 / other: 0), "Tests run:"=4 命中=833 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t2-t4-scenario-coverage.md
+    字节=14452 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 378 / other: 0), "Tests run:"=1 命中=378 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t5-falsification-report.md
+    字节=15679 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 389 / other: 0), "Tests run:"=14 命中=389 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t5-green-after-restore.log
+    字节=23140 | 有效解码=UTF-16LE(NUL utf8=11549,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 787 / other: 0), "Tests run:"=4 命中=787 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t5-red-checkin.log
+    字节=30348 | 有效解码=UTF-16LE(NUL utf8=15043,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 1102 / other: 0), "Tests run:"=2 命中=1102 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t5-red-goal.log
+    字节=24604 | 有效解码=UTF-16LE(NUL utf8=12253,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 910 / other: 0), "Tests run:"=2 命中=910 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t5-red-nudge-a.log
+    字节=25256 | 有效解码=UTF-16LE(NUL utf8=12549,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 909 / other: 0), "Tests run:"=2 命中=909 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t5-red-nudge-b.log
+    字节=21834 | 有效解码=UTF-16LE(NUL utf8=10884,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 775 / other: 0), "Tests run:"=2 命中=775 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t6-green-after-restore.log
+    字节=23138 | 有效解码=UTF-16LE(NUL utf8=11548,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 788 / other: 0), "Tests run:"=4 命中=788 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t6-red-validate.log
+    字节=423358 | 有效解码=UTF-16LE(NUL utf8=211678,utf16le=0) | 阳性对照=words>=4 (UTF-16LE: 13904 / other: 0), "Tests run:"=2 命中=13904 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t6-validate-report.md
+    字节=5963 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 261 / other: 0), "Tests run:"=6 命中=261 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+t7-no-pollution-report.md
+    字节=18483 | 有效解码=UTF-8(NUL utf8=0,utf16le=0) | 阳性对照=words>=4 (UTF-8: 594 / other: 0), "Tests run:"=2 命中=594 ✅ | 首行以PROBE开头=n/a | 真钥匙出现次数=0 ✅ [DASHSCOPE_API_KEY=0 [utf8=0,utf16le=0]]
+
+文件总数=34 | 无法验证（阳性对照 0 命中）=0
+全部文件真钥匙出现总次数（双解码取最大）= 0  ✅ 无泄漏

@@ -38,7 +38,7 @@
 ## 6. 测试
 
 - JUnit 5 + Spring Boot Test；Service 单测用 Mockito mock Repository，Controller 用 MockMvc。
-- 测试使用随机端口，不占用 8080、不依赖真实数据库。
+- 测试使用随机端口，不占用 8080。Service 与 Controller 测试不依赖真实数据库（仓储用 mock）。**唯一例外**（用户 2026-12-10 定调）：仓储语义测试允许直连本机业务库（与生产同一连接串与 `serverTimezone=UTC`），但必须在事务内造数并回滚、不得以 `UPDATE` / `DELETE` 或固定主键改动既有业务行、不得依赖既有业务行的内容；造数用独立 `user_id`，跑前跑后对既有业务行做快照比对。
 - 每条业务规则与边界（空输入、超长、冲突、不存在）都要有对应用例。
 - **禁止**删除、跳过或放宽断言来让测试通过。
 

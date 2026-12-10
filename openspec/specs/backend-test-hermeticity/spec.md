@@ -32,6 +32,14 @@
 
 为验证「不带钥匙跑全量」而刻意构造的无钥匙子进程 shell 属验证手段，不在上述禁止之列，但 SHALL NOT 写进任何脚本或流水线配置。
 
+#### Scenario: 取数语义测试是受边界约束的例外
+
+- **WHEN** 某类测试的目的是验证数据库查询语义或实体与库表的映射
+- **THEN** 它**可以**直连本机业务库（用户 2026-12-10 拍板），此时其结果依赖本机数据库版本与时区，属本能力「只由代码决定」的**明示例外**
+- **AND** 该例外 SHALL 受 `backend-repository-semantics` 与 `.qoder/rules/backend.md §6` 的边界约束：事务内造数并回滚、不改动既有业务行、不依赖既有行内容、造数用测试专用 `user_id`
+- **AND** 例外**只适用于取数语义测试**；Service 与 Controller 测试仍 SHALL NOT 依赖真实数据库
+- **AND** 厂商密钥门控的要求对本例外同样适用——取数测试类 SHALL 使用同一个 `@NoVendorKeysSpringBootTest`，不因连库而放开密钥声明
+
 ### Requirement: 无钥匙分支必须在测试自身声明
 
 任何意图验证「没配密钥 → 走内置模板 / 简版计划 / 端点不可用」的测试，SHALL 在自己的注解或上下文构造里显式声明钥匙为空；SHALL NOT 依赖运行环境的变量恰好未设置。声明方式按上下文形态分两类：全上下文测试类用统一的测试专用组合注解 `@NoVendorKeysSpringBootTest`，轻量 `ApplicationContextRunner` 用例在 runner 属性里声明。

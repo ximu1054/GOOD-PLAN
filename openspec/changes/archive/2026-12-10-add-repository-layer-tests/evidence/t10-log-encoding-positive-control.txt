@@ -1,0 +1,19 @@
+﻿== 阳性对照：对照串 = "Tests run:" ==
+t1-probe-run1.log                  UTF-16LE utf8命中=  0 utf16le命中=  2  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+t1-probe-run2.log                  UTF-16LE utf8命中=  0 utf16le命中=  2  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+t1-probe-run3.log                  UTF-16LE utf8命中=  0 utf16le命中=  2  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+t10-frontend-npm-build.log         UTF-8    utf8命中=  0 utf16le命中=  0  ⚠️ utf8分支未命中（该日志可能不含 mvn 输出）
+t10-frontend-npm-test.log          UTF-8    utf8命中=  0 utf16le命中=  0  ⚠️ utf8分支未命中（该日志可能不含 mvn 输出）
+t10-mvn-full-no-keys.log           UTF-8    utf8命中= 43 utf16le命中=  0  utf8分支命中 ✅
+t10-mvn-full-with-keys.log         UTF-8    utf8命中= 43 utf16le命中=  0  utf8分支命中 ✅
+t2-t4-first-run.log                UTF-16LE utf8命中=  0 utf16le命中=  4  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+t5-green-after-restore.log         UTF-16LE utf8命中=  0 utf16le命中=  4  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+t5-red-checkin.log                 UTF-16LE utf8命中=  0 utf16le命中=  2  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+t5-red-goal.log                    UTF-16LE utf8命中=  0 utf16le命中=  2  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+t5-red-nudge-a.log                 UTF-16LE utf8命中=  0 utf16le命中=  2  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+t5-red-nudge-b.log                 UTF-16LE utf8命中=  0 utf16le命中=  2  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+t6-green-after-restore.log         UTF-16LE utf8命中=  0 utf16le命中=  4  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+t6-red-validate.log                UTF-16LE utf8命中=  0 utf16le命中=  2  utf8分支漏检/utf16分支命中 → 双解码必要且有效 ✅
+
+UTF-16LE 日志数=11，其中「utf8漏检+utf16命中」得证数=11
+结论：双解码搜索对全部 UTF-16LE 日志均被证明有效；主审计中「真钥匙出现次数=0」是可信的阴性结果，而非解码错位导致的假绿。 ✅
