@@ -3,6 +3,7 @@ package com.kuajing.backend.checkin;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -38,7 +39,21 @@ public class CheckInService {
         record.setRecordedAt(LocalDateTime.now());
         record.setIsDowngraded(downgraded);
         record.setStatus("done");
-        checkInRepository.save(record);
+        // 兜底依赖本方法与调用链上没有外层 @Transactional：唯一冲突会把它所在的事务标记为 rollback-only，
+        // 那样 catch 之后的重取与覆盖就无法提交。全仓当前零处 @Transactional，加外层事务前须回到提案。
+        try {
+            checkInRepository.save(record);
+        } catch (DataIntegrityViolationException raced) {
+            // 同一目标同一天已被并发请求写入：按「同日重复打卡覆盖该日记录」改为覆盖那一行
+            CheckIn existing = checkInRepository.findByGoalIdAndActualDate(goal.getId(), LocalDate.now())
+                    .orElseThrow(() -> raced);
+            existing.setGoalId(goal.getId());
+            existing.setActualDate(LocalDate.now());
+            existing.setRecordedAt(LocalDateTime.now());
+            existing.setIsDowngraded(downgraded);
+            existing.setStatus("done");
+            checkInRepository.save(existing);
+        }
         return new TodayResponse.TodayView(true, downgraded);
     }
 

@@ -10,6 +10,7 @@ import jakarta.persistence.PersistenceContext;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ import static com.kuajing.backend.RepoTestFixtures.CHECK_IN_DONE;
 import static com.kuajing.backend.RepoTestFixtures.CHECK_IN_SKIPPED;
 import static com.kuajing.backend.RepoTestFixtures.STATUS_ACTIVE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 取数语义用例（add-repository-layer-tests T3）：`CheckInRepository` 四个自定义查询在<b>真实 MySQL</b>
@@ -328,60 +330,98 @@ class CheckInRepositoryTest {
     }
 
     /**
-     * T3 观测用例 6（design 第 4 节第 2 条；tasks.md T3 未列，见回报的「文档不一致」条目）：
-     * 同一 {@code goal_id + actual_date} 存在两行不同状态时，`CheckInService.checkIn:34` 依赖的
-     * {@code findByGoalIdAndActualDate}（返回 {@code Optional}，且<b>不带状态过滤</b>）到底会怎样。
+     * 本用例对应变更 {@code add-repository-layer-tests} 的<b>缺陷 2</b>（同日两行时取单条查询抛异常）。
      *
-     * <p>{@code schema.sql} 只有普通索引 {@code idx_check_in_goal_date}，<b>没有</b>
-     * {@code (goal_id, actual_date)} 唯一约束，所以这个形状库里可以真实存在。
+     * <p><b>原用例</b>刻画的是缺陷现状：同一 {@code goal_id + actual_date} 存在两行时，
+     * {@code CheckInService.checkIn} 依赖的 {@code findByGoalIdAndActualDate}（返回
+     * {@code Optional}、<b>不带状态过滤</b>）会抛 {@code IncorrectResultSizeDataAccessException}；
+     * 当时只断言「这个形状确实被造出来了」这一前置事实、不把结果固化成契约，
+     * 并在 javadoc 里明写「加约束的那次变更必须同步下线或改写本用例」。
      *
-     * <p>本用例<b>先观测不预设</b>：把实际行为（取到哪一行 / 抛什么异常）打进日志留档，
-     * 只断言「这个形状确实被造出来了」这一前置事实，不把任何一种结果固化成契约。
-     * 若结论是缺陷，按 design 第 9 节另立变更定夺（加唯一约束 vs 查询补状态过滤）。
+     * <p><b>本变更</b>给 {@code check_in} 加了唯一约束
+     * {@code uk_check_in_goal_date (goal_id, actual_date)}，该形状<b>已由唯一约束从源头排除</b>——
+     * 同日第二行根本写不进库，「两行并存时查询会怎样」不再有答案可观测。用例因此改写为：
+     * 先插一行并钉住 {@code Optional} 查询稳定返回那唯一一行，再尝试 {@code saveAndFlush}
+     * 第二行并断言被唯一约束拒绝。
      *
-     * <p><b>断言性质声明（防「偷偷固化现状」）</b>：下面这些断言刻画的是<b>{@code check_in} 表没有
-     * {@code (goal_id, actual_date)} 唯一约束时的现状</b>，不是规格认定的契约——尤其
-     * {@code rowCount == 2} 这条前置断言，它能成立的全部前提就是库里<b>没有</b>那个唯一约束。
+     * <p>保留原有的<b>日志留档风格</b>：把冲突原文与行数打进日志，便于日后核对约束确实在起作用。
      *
-     * <p>一旦控制方另立变更给该表加上唯一约束（缺陷 2 的候选修法之一），本用例的前置造数
-     * （同 {@code goal_id} + 同 {@code actual_date} 插两行）<b>就不再合法</b>：第二次
-     * {@code saveCheckIn} 会在下面那个 {@code try/catch} <b>之外</b>抛
-     * {@code DataIntegrityViolationException}，用例会以 <b>error</b> 收场，而不是一次干净的断言失败。
-     * 因此加约束的那次变更<b>必须</b>同步下线或改写本用例——这段声明故意留在这里，
-     * 就是为了让那次修改无法悄悄发生。缺陷本身按 tasks.md T3 验收回报，本变更不改表、不改查询。
+     * <p>冲突之后只用 {@code JdbcTemplate} 做只读校验（design §5）；{@code Optional} 查询的断言
+     * 放在冲突<b>之前</b>执行，避免在已被标记 rollback-only 的事务里跑 JPA 查询。
      */
     @Test
-    void observation6_sameGoalAndDateTwoRows_behaviourOfFindByGoalIdAndActualDateIsRecorded() {
+    void observation6_sameGoalAndDateSecondRow_isRejectedAndSingleRowQueryStaysSafe() {
         Long goalId = newGoalId("duplicate-day-goal");
-        CheckIn skippedRow = saveCheckIn(goalId, BASE_DATE, CHECK_IN_SKIPPED);
-        CheckIn doneRow = saveCheckIn(goalId, BASE_DATE, CHECK_IN_DONE);
+        CheckIn onlyRow = saveCheckIn(goalId, BASE_DATE, CHECK_IN_DONE);
 
         entityManager.flush();
         entityManager.clear();
 
-        // 前置事实：同 goal_id + 同 actual_date 确实存在两行（用返回 List 的查询证明，不受单行查询影响）
-        List<CheckIn> bothRows = checkInRepository.findByGoalIdAndActualDateBetweenAndStatus(
-                goalId, BASE_DATE, BASE_DATE, CHECK_IN_DONE);
-        assertThat(bothRows).as("done 那一行确实落库").hasSize(1);
+        // 冲突之前先把「Optional 返回类型现在是安全的」钉住：库里只有一行时稳定返回那一行
+        Optional<CheckIn> foundBefore = checkInRepository.findByGoalIdAndActualDate(goalId, BASE_DATE);
+        assertThat(foundBefore).as("唯一约束下 Optional 查询稳定返回那唯一一行").isPresent();
+        assertThat(foundBefore.get().getId()).isEqualTo(onlyRow.getId());
+
+        CheckIn second = new CheckIn();
+        second.setGoalId(goalId);
+        second.setActualDate(BASE_DATE);
+        second.setRecordedAt(BASE_DATE.atTime(9, 0));
+        second.setIsDowngraded(false);
+        second.setStatus(CHECK_IN_SKIPPED);
+
+        String conflict;
+        try {
+            checkInRepository.saveAndFlush(second);
+            conflict = "NOT REJECTED";
+        } catch (DataIntegrityViolationException ex) {
+            conflict = firstLine(ex.getMessage());
+        }
+
         Integer rowCount = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM check_in WHERE goal_id = ? AND actual_date = ?",
                 Integer.class, goalId, BASE_DATE);
-        assertThat(rowCount).as("同一 goal_id + actual_date 确实有两行（库无唯一约束）").isEqualTo(2);
-        assertThat(doneRow.getId()).isGreaterThan(skippedRow.getId());
 
-        String outcome;
-        try {
-            Optional<CheckIn> found = checkInRepository.findByGoalIdAndActualDate(goalId, BASE_DATE);
-            outcome = found.map(row -> "RETURNED id=" + row.getId() + " status=" + row.getStatus())
-                    .orElse("EMPTY");
-        } catch (RuntimeException ex) {
-            outcome = "THREW " + ex.getClass().getName() + ": " + firstLine(ex.getMessage());
-        }
-        System.out.println("OBS-T3-6| findByGoalIdAndActualDate with 2 rows (skipped id="
-                + skippedRow.getId() + ", done id=" + doneRow.getId() + ") -> " + outcome);
-        System.out.println("OBS-T3-6| CheckInService.checkIn 走的正是这个方法（不带状态过滤、期望一行）");
+        System.out.println("OBS-T6-6| second row on same goal_id + actual_date -> " + conflict);
+        System.out.println("OBS-T6-6| rowCount after rejected insert       = " + rowCount);
 
-        assertThat(outcome).as("观测结果必须落进日志，不能是空串").isNotBlank();
+        assertThat(conflict).as("第二行必须被唯一约束拒绝").contains("uk_check_in_goal_date");
+        assertThat(rowCount).as("该 goal_id + actual_date 在库里只有一行").isEqualTo(1);
+    }
+
+    /**
+     * fix-checkin-same-day-uniqueness T2：同一个 {@code goal_id + actual_date} 写入第二行，
+     * 必须被<b>数据库的唯一约束</b>拒绝，且库里始终只有一行。
+     *
+     * <p>为什么必须用 {@code saveAndFlush}：{@code save()} 只把实体放进持久化上下文，不 flush
+     * 就不会去撞约束，用例会<b>假绿</b>。
+     *
+     * <p>为什么冲突之后还能用 {@code JdbcTemplate} 数行数：唯一冲突会把当前事务标记为
+     * rollback-only，但只读查询不受影响；首行已随第二次 flush 落库，事务未提交也能查到。
+     * 冲突之后本用例<b>不再做任何需要写库的断言</b>（design §5）。
+     *
+     * <p>证伪方向（T7）：把第二行的 {@code actualDate} 改成次日 → 必须<b>不再</b>抛异常，
+     * 证明异常确实来自唯一约束而不是别的错。
+     */
+    @Test
+    void secondRowOnSameGoalAndDate_isRejectedByUniqueConstraint() {
+        Long goalId = newGoalId("unique-constraint-goal");
+        saveCheckIn(goalId, BASE_DATE, CHECK_IN_DONE);
+
+        CheckIn second = new CheckIn();
+        second.setGoalId(goalId);
+        second.setActualDate(BASE_DATE);
+        second.setRecordedAt(BASE_DATE.atTime(9, 0));
+        second.setIsDowngraded(false);
+        second.setStatus(CHECK_IN_SKIPPED);
+
+        assertThatThrownBy(() -> checkInRepository.saveAndFlush(second))
+                .as("同一 goal_id + actual_date 的第二行必须被唯一约束拒绝")
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        Integer rowCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM check_in WHERE goal_id = ? AND actual_date = ?",
+                Integer.class, goalId, BASE_DATE);
+        assertThat(rowCount).as("该 goal_id + actual_date 在库里只有一行").isEqualTo(1);
     }
 
     private static String firstLine(String message) {

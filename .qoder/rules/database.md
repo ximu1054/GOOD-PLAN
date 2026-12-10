@@ -34,10 +34,13 @@
 
 - 表间不建外键约束（现状如此），一致性由应用层保证；不要单独给新表补 FK 造成风格不一。
 - `goal.status` 取值为 `active` / `archived`；其他状态字段沿用代码中已有常量，不新增未定义取值。
+- `check_in` 的 `(goal_id, actual_date)` 由唯一索引 `uk_check_in_goal_date` 约束（2026-12-10 由变更 `fix-checkin-same-day-uniqueness` 落地）：**同一目标同一天最多一条打卡记录**是数据库不变量，任何写入路径（Service、手工、脚本）都受同一保护；不得为「一天多行」留口子。该约束保证「同日两行并存时取单条查询抛异常」这个形状从源头不可达。
 
 ## 5. 索引
 
-- 命名 `idx_<表>_<列组合>`；现有 `idx_check_in_goal_date (goal_id, actual_date)` 与 `idx_nudge_goal_triggered (goal_id, triggered_at)`。
+- 普通索引命名 `idx_<表>_<列组合>`；**唯一索引命名 `uk_<表>_<列组合>`**（2026-12-10 由变更 `fix-checkin-same-day-uniqueness` 落地）。
+- 现有索引：`check_in` 的唯一索引 `uk_check_in_goal_date (goal_id, actual_date)`（由原普通索引 `idx_check_in_goal_date` 替换而来）与 `nudge` 的 `idx_nudge_goal_triggered (goal_id, triggered_at)`。
+- **列组合完全相同的普通索引与唯一索引不得并存**：唯一索引在最左前缀上覆盖同样的查询用途，留着旧索引只是让每次写入多维护一棵树；替换时用一条 `ALTER TABLE … DROP INDEX …, ADD UNIQUE KEY …` 原子完成，避免出现两个同列索引并存的中间态。
 - 新增查询按等值列在前、范围列在后的顺序建复合索引；不要为低频查询滥加索引。
 
 ## 6. 数据不变量（硬底线）

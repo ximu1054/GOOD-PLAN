@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS check_in (
     recorded_at DATETIME(6) NOT NULL,
     is_downgraded BOOLEAN NOT NULL DEFAULT FALSE,
     status VARCHAR(16) NOT NULL,
-    INDEX idx_check_in_goal_date (goal_id, actual_date)
+    UNIQUE KEY uk_check_in_goal_date (goal_id, actual_date)
 );
 
 CREATE TABLE IF NOT EXISTS nudge (

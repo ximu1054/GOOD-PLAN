@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -18,6 +19,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -135,6 +137,50 @@ class CheckInServiceTest {
         assertThatThrownBy(() -> service.checkIn(false))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+    }
+
+    /**
+     * fix-checkin-same-day-uniqueness T4：并发重复打卡撞上唯一约束时必须<b>自愈</b>。
+     *
+     * <p>形状：两个请求几乎同时到达，各自都查到「今天还没有记录」→ 都执行 INSERT →
+     * 后提交的那个拿到数据库唯一冲突。本用例用 mock 把这条路径钉住：首次查询 empty、
+     * 首次 save 抛 {@code DataIntegrityViolationException}、再次查询返回并发方已写入的那行、
+     * 第二次 save 正常。
+     *
+     * <p>断言：{@code checkIn()} 不抛异常，返回视图 {@code checked = true} 且
+     * {@code downgraded} 与本次入参一致；覆盖保存的是并发方那一行（id 不变，不新增行）。
+     */
+    @Test
+    void concurrentCheckInHittingUniqueConstraint_recoversByOverwritingExistingRow() {
+        stubGoal(goal());
+        CheckIn raced = new CheckIn();
+        raced.setId(9L);
+        raced.setGoalId(1L);
+        raced.setActualDate(LocalDate.now());
+        raced.setIsDowngraded(false);
+        raced.setStatus("done");
+
+        when(checkInRepository.findByGoalIdAndActualDate(eq(1L), any(LocalDate.class)))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(raced));
+        when(checkInRepository.save(any(CheckIn.class)))
+                .thenThrow(new DataIntegrityViolationException(
+                        "could not execute statement [Duplicate entry for key 'check_in.uk_check_in_goal_date']"))
+                .thenReturn(raced);
+
+        TodayResponse.TodayView result = service.checkIn(true);
+
+        assertThat(result).isNotNull();
+        assertThat(result.checkedIn()).isTrue();
+        assertThat(result.downgraded()).as("downgraded 取本次入参").isTrue();
+
+        ArgumentCaptor<CheckIn> captor = ArgumentCaptor.forClass(CheckIn.class);
+        verify(checkInRepository, times(2)).save(captor.capture());
+        CheckIn overwritten = captor.getAllValues().get(1);
+        assertThat(overwritten.getId()).as("覆盖的是并发方那一行，不新增行").isEqualTo(9L);
+        assertThat(overwritten.getIsDowngraded()).as("降级标记被本次请求覆盖").isTrue();
+        assertThat(overwritten.getStatus()).isEqualTo("done");
+        assertThat(overwritten.getRecordedAt()).isNotNull();
     }
 
     // ---- 补签 ----
