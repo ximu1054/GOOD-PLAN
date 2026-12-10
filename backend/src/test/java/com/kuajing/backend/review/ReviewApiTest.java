@@ -9,12 +9,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.kuajing.backend.NoVendorKeysSpringBootTest;
 import com.kuajing.backend.checkin.CheckIn;
 import com.kuajing.backend.checkin.CheckInRepository;
 import com.kuajing.backend.goal.Goal;
@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
  * 对应 specs/weekly-review：GET /api/home/review 的端点契约（随机端口真实请求，同 ApiDocsTest 先例）。
  * 仓储层用 mock 保证响应内容可控；真实库只经 sql 初始化，用例前后比对行数证明零写入。
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@NoVendorKeysSpringBootTest
 class ReviewApiTest {
 
     private static final Long GOAL_ID = 1L;

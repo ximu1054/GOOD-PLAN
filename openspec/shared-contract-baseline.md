@@ -1,6 +1,6 @@
 # 共享契约基线（涉及「目标」与「统计/进度」的提案前置约束）
 
-> **版本**：v6 · 2026-12-05
+> **版本**：v12 · 2026-12-08（以第 6 节修订记录为准）
 > **适用**：任何会读写「目标（goal）」或「统计/进度（stats / progress）」的新变更提案（当前预期为 U7 进度 tab、U8 目标 tab）
 > **约束力**：**强制**。提案的 `design.md` 必须逐项对照本文件；与本文件冲突的约定不得写入提案。
 > **依据**：`openspec/project.md`、`openspec/specs/**`、现有实现代码、`docs/归队-AI目标打卡助手-产品方案.md`
@@ -93,6 +93,14 @@ Optional<CheckIn> findFirstByGoalIdAndStatusOrderByActualDateDesc(Long goalId, S
 | `MonthHeatmap` / `MonthDay` | `ProgressResponse` 内嵌 | `{ month, ratePercent, checkedDays, dueDays, days }` / `{ date, due, checkedIn, backfilled }` |
 | `WeekPoint` | `ProgressResponse` 内嵌 | `{ weekStart, ratePercent, checkedDays, dueDays }` |
 | `ReviewWeekView` | `ReviewResponse.ReviewWeekView` | `{ weekStart, weekEnd, whatHappened, possibleWhy, tryNext, ruleHit }` |
+| `AssistantAskRequest` | `AssistantAskRequest` | `{ message, history: AssistantTurn[]\|null, skipPlanIntent: boolean\|null }`（v12 增 skipPlanIntent） |
+| `AssistantTurn` | `AssistantAskRequest.AssistantTurn` | `{ role, text }`（`role` 取 `user` / `assistant`，其他值后端忽略） |
+| `AssistantFrame` | `AssistantFrame` | `{ type, text: string\|null, planOffer: boolean\|null }`（`type` 取 `chunk` / `end`；`end` 帧 `text` 为 null；v12 增 planOffer，仅 offer 收尾帧为 true） |
+| `PlanDraftRequest` | `PlanDraftRequest` | `{ goalText }`（计划草案请求，v11 新增） |
+| `PlanProposalRequest` | `PlanProposalRequest` | `{ goalText, planText }`（计划提案请求，v11 新增） |
+| `PlanProposalResponse` | `PlanProposalResponse` | `{ title, description, miniAction\|null, anchor\|null, willArchive: ArchiveRef\|null }`（v11 新增） |
+| `ArchiveRef` | `PlanProposalResponse.ArchiveRef` | `{ id, title }`（将被归档的当前 active 目标引用，v11 新增） |
+| `WeatherResponse` | `WeatherResponse` | `{ city, condition, temperature }`（高德行政区名 / 实况中文天气 / 整数摄氏度，均非空，v13 新增） |
 | `TodayResponse` / `StatsResponse` / `RejoinResponse` / `NudgeResponse` / `NudgeSettingsRequest` / `CheckInRequest` / `ReviewResponse` | 各 DTO | — |
 
 > ❗ springdoc 按类名生成 `components.schemas.<Name>`。**同名不同结构会导致 schema 冲突或相互覆盖**，前端 `api-schema.d.ts` 会直接错乱。新 DTO 命名必须避开上表全部名称。
@@ -108,7 +116,7 @@ Optional<CheckIn> findFirstByGoalIdAndStatusOrderByActualDateDesc(Long goalId, S
 
 ### 1.7 端点命名惯例
 
-现有 14 个端点，除健康检查外**全部挂在 `/api/home/**`**（与 `api-schema.d.ts` 生成物 paths 逐一对应）：
+现有 18 个端点，除健康检查外**全部挂在 `/api/home/**`**（与 `api-schema.d.ts` 生成物 paths 逐一对应）：
 
 ```
 GET  /api/health
@@ -126,7 +134,13 @@ POST /api/home/goals
 PUT  /api/home/goals/{id}/archive
 POST /api/home/goals/checkup
 GET  /api/home/review
+POST /api/home/assistant/reply   ← 流式 `text/event-stream`，分帧推送
+POST /api/home/assistant/plan/draft      ← 流式 `text/event-stream`，帧契约与 reply 一致（v11 新增，只读）
+POST /api/home/assistant/plan/proposal   ← 普通 JSON（PlanProposalResponse，v11 新增，只读）
+GET  /api/home/weather   ← 普通 JSON（WeatherResponse，v13 新增，只读；查询参数 city）
 ```
+
+> 流式端点共 2 个（reply 与 plan/draft），其余均为普通 JSON 响应体；流式类型来源约束见 `specs/api-type-alignment`。
 
 ### 1.8 运行环境事实（影响并行验证）
 
@@ -136,6 +150,9 @@ GET  /api/home/review
 - `spring.jpa.hibernate.ddl-auto: none`（第 14 行）→ 表结构只由 `schema.sql` 控制
 - springdoc 锁定 OpenAPI 3.1（第 22–24 行）
 - 后端单测使用随机端口（`Tomcat initialized with port 0`），不占用 8080
+- `DASHSCOPE_API_KEY`（助手 RAG 门控，v10 新增）：**仅从环境变量读取**。未配置 → `RagConfig` 的 `@ConditionalOnExpression` 不成立 → `VectorStore`/`RagReplyGenerator` bean 不装配 → 助手回复退回 A1–A6 模板（对前端透明、帧契约不变）。`application.yml` 里 `spring.ai.dashscope.api-key` 落占位默认 `sk-not-configured`（让 DashScope 自动配置能构造 bean、永不出网），**真密钥绝不入库/入 git**；自动化测试恒置空密钥，离线、零 token 成本。向量文件默认落 `backend/data/`（已 gitignore）。v11 补充：案例向量库独立持久化到 `./data/assistant-case-store.json`（`ASSISTANT_CASE_VECTOR_FILE` 可覆盖），与事实库分文件、同一密钥门控；执行复用既有 goals create/archive，**零新写库端点**
+- `AMAP_API_KEY`（高德天气门控，v13 新增）：**仅从环境变量读取**（`application.yml` 占位空串）。未配置 → 天气端点 503 且零出网，前端下拉框重现、无错误文案。高德免费档（个人认证）5000 次/日、QPS 3、仅国内城市；行政区划查询 + 天气查询两跳共用配额；Service 内存缓存 10 分钟（手写 JDK Map，无缓存依赖）。自动化测试恒离线（MockRestServiceServer 桩上游）、零配额消耗；日志绝不记完整 URL，异常消息 `key=` 打码
+- `BOCHA_API_KEY`（助手经验搜索门控，v14 新增）：**仅从环境变量读取**（`application.yml` 占位空串，经 `bocha.search.key` 绑定）。经验搜索分支受**双钥匙门控**：`DASHSCOPE_API_KEY` 决定经验意图分类器与浓缩能力是否装配（同一 `RagConfig` 门控），`BOCHA_API_KEY` 决定能不能真去搜；**缺任一钥匙或搜索空结果 / 异常 / 浓缩文本未过护栏 → 退回内置经验书架三条固定文案**（不声称搜过网）。博查免费档：注册送 1000 次调用（3 个月有效），超额 0.036 元/次；`POST https://api.bochaai.com/v1/web-search`，`count=5` + `summary=true`，单次一问。自动化测试恒离线（MockRestServiceServer 桩博查 + mock `ChatModel`）、零配额零 token；日志除 `sk-` 打码外增 `Bearer <token>` 打码（密钥走 Authorization 头，异常消息可能回声该头）
 
 ### 1.9 日期与时区现状
 
@@ -204,6 +221,8 @@ GET  /api/home/review
 | **D2** | U7 是否做趋势 / 多维统计？ | **要做热力图 + 趋势图** | ① 属**扩 scope**（产品方案第 303 行将趋势折线/多维统计列为模块③ Out of Scope、属 P1），提案必须说明这是用户明确决策；② **严禁任何「连续天数 / streak」类指标**，见 1.10；③ 需定 C4 区间参数风格；④ 与将来 P1「周度归因复盘」可能重叠，提案需划清边界 |
 | **D3** | 目标体检是否引入 Spring AI？ | **不引入**，走内置规则 / 模板（与 U6 降级态一致） | ① 不新增 AI 依赖；② 体检规则需在 U8 提案中定死（可判定、可测试）；③ 无需 ADR |
 
+> **D3 范围澄清（2026-12-08 · v10）**：D3 的「不引入 Spring AI」仅约束**目标体检**（`goals/checkup` 仍走内置规则 / 模板、不引入 AI，D3 就该范围**仍成立**）。变更 `add-assistant-rag-knowledge-base` 就**助手回复生成**范围引入 Spring AI（Spring AI Alibaba / 百炼·通义千问 `qwen-plus` + `text-embedding-v3` + 本地文件 `SimpleVectorStore`），带完整失败降级（无密钥 / 出网异常 / 护栏拦截 / 无目标 → 退回 A1–A6 模板），决策见 `docs/adr/0004-引入Spring-AI与RAG知识库.md`。即 **D3 就助手范围被推翻、就目标体检范围仍成立**；原「无需 ADR」相应更正为「助手范围见 ADR-0004」。
+
 ### 3.2 仍待确认
 
 | 编号 | 决策 | 影响面 |
@@ -270,3 +289,11 @@ GET  /api/home/review
 | v6 | 2026-12-05 | 新增平级文档 `parallel-dev-contract.md`（跨 worktree 并行开发协作层：命名冻结、数据格式、分页、信封、错误码、幂等、四态字典、枚举、函数名对齐、Mock、联调流程）；本文件仍为上位法，第 0 节补用法指引 |
 | v7 | 2026-12-05 | 按 `add-weekly-review-card` 归档：1.5 已占用 schema 名增 `ReviewResponse` / `ReviewWeekView`；1.7 端点清单增 `GET /api/home/review`；规则能力规格见 `specs/weekly-review`（R3「断在固定日子」经用户 2026-12-05 拍板删除，实际五条规则） |
 | v8 | 2026-12-05 | 合流时一并补齐 1.5 历史欠账（用户确认）：增录 `GoalResponse` / `GoalsResponse` / `GoalCreateRequest` / `GoalCheckupResponse` / `GoalWarning` / `ProgressResponse` / `MonthHeatmap` / `MonthDay` / `WeekPoint` 九个已占用名（含结构，其 中 `GoalWarning` 为后端 worktree v7 起草补录、并表时折进本条）；1.7 端点清单同步为与生成物一致的 14 个（此前漏记 goals 组 4 个 + progress） |
+| v9 | 2026-12-07 | 按 `add-ai-planning-chat` 归档：1.5 增 `AssistantAskRequest` / `AssistantTurn` / `AssistantFrame` 三个已占用名（含结构）；1.7 端点清单增至 15 个，新端点 `POST /api/home/assistant/reply` 标注为流式 `text/event-stream`（全库唯一非普通 JSON 响应体，其类型来源约束见 `specs/api-type-alignment`「非普通响应体（流式）的类型来源」）。本轮**不新增待定契约**、**不改 1.10 展示禁令**（无新例外：助手文案同样受禁 streak / 「漏」类表述约束）；1.6 可空写法与生成物链路沿用不变 |
+| v10 | 2026-12-08 | 按 `add-assistant-rag-knowledge-base`：3.1 增 **D3 范围澄清**（Spring AI 就**助手回复生成**引入、就**目标体检**仍不引入，见 ADR-0004）；1.8 补运行环境事实 `DASHSCOPE_API_KEY`（RAG 门控：无密钥 → bean 不装配 → 助手走 A1–A6 模板；测试恒无密钥、离线零 token）。**契约零变化**：不新增 schema（T10 实测 26/26 无 diff）、不新增端点（15/15）、1.5/1.7 不动；助手输出仍受 1.10 展示禁令约束（`ForbiddenOutputGuard` 与措辞审计共用同一禁词常量、无新例外）；前端类型 `gen:api` 哈希不变（T11） |
+| v11 | 2026-12-08 | 按 `add-case-grounded-plan-flow`：1.5 增 `PlanDraftRequest` / `PlanProposalRequest` / `PlanProposalResponse` / `ArchiveRef` 四个已占用名（含结构，可空字段按 1.6 写法）；1.7 端点清单增至 17 个，新增 `POST /api/home/assistant/plan/draft`（流式，帧契约与 reply 一致）与 `POST /api/home/assistant/plan/proposal`（普通 JSON），两者均只读；1.8 补案例向量库独立持久化事实。执行复用既有 goals create/archive，零新写库端点；单目标约束（D1）与断签无损不变；计划输出仍受 1.10 展示禁令约束（无新例外）；前端类型已重新生成（新 4 schema + 2 path） |
+| v12 | 2026-12-08 | 按 `add-plan-intent-offer`：1.5 更新 `AssistantAskRequest`（增可空 `skipPlanIntent`）与 `AssistantFrame`（增可空 `planOffer`，仅 offer 收尾帧为 true）两结构行；**零新端点、零新 schema 名**（1.7 仍 17 个）；帧顺序契约不变；意图询问优先于 A1、无钥匙退说法清单；前端类型已重新生成、快照重导。加性可空字段，无对外破坏 |
+| v13 | 2026-12-09 | 按 `add-weather-badge` 归档：1.5 增 `WeatherResponse`；1.7 端点清单增至 18 个，新端点 `GET /api/home/weather`（普通 JSON、只读、查询参数 city）；1.8 补 `AMAP_API_KEY` 门控与高德免费档事实。前端类型已重新生成（新 1 schema + 1 path）、快照重导；展示禁令不变（天气文案过 `ForbiddenOutputGuard` 禁词单一来源检查）；壳品牌栏规格增天气段（自取数、失败下拉框重现、窄视口不折行） |
+| v14 | 2026-12-09 | 按 `add-assistant-experience-search` 归档：**契约零变化**——零新端点、零新 schema（1.5/1.7 不动，实测 api-docs 与已提交快照逐字节相同、`gen:api` 产物 diff 为空）、帧契约不变、前端零代码改动（277/277 测试与 build 全绿）。1.8 补 `BOCHA_API_KEY` 门控与博查免费档事实（双钥匙门控：缺任一钥匙 / 搜索空 / 异常 / 护栏拦截 → 退内置经验书架，不声称搜过网）。能力增量见 `specs/ai-planning-chat` 新四条 Requirement（经验意图识别与优先级 / 搜索接地的经验回复 / 内置经验书架备胎 / 经验分支日志脱敏）；优先级不变量：计划意图 > 经验意图 > A1 短路。1.10 展示禁令无新例外（书架文案与模型浓缩文本均过同一禁词常量）；浓缩字数上限经用户 2026-12-09 验收拍板定为 **200 字**（原提案 120 字，真机实测模型常超）；日志脱敏在 `sk-` 之外增 `Bearer <token>` 打码 |
+| v15 | 2026-12-10 | 按 `fix-assistant-thread-autoscroll` 归档（纯前端可见性修复）：**契约零变化**——零新端点、零新 schema（1.5/1.7/1.8 均不动，实测 api-docs 与快照逐字节相同、`gen:api` 产物 diff 为空），后端零改动（347 条基线不变）。能力增量以**加 Scenario** 方式合入：`homepage-shell` +2（桌面视口长对话不遮挡、助手面板最后一张卡不被 dock 遮挡，共 18 个 Scenario）、`ai-planning-chat` +2（逐字上屏期间持续跟随到底、上翻不硬拉回且发新提问恢复跟随）；两份 delta 实测均为只增不改（+13/-0 与 +12/-0），既有 Requirement 与 Scenario 正文一字未改。1.10 展示禁令无新例外（未新增任何文案）。**窄视口（≤480px）本轮未实测**（本地无可用视口工具，用户 2026-12-10 拍板采用保守口径）：新 Scenario 只约束桌面视口，窄视口的同一要求仍由既有条目「移动视口下入口不挤压」承担，未升级也未声称已验。
+| v16 | 2026-12-10 | 按 `fix-backend-test-env-coupling` 归档（纯测试基建修复，零业务代码改动）：**契约零变化**——零新端点、零新 schema、1.5 / 1.7 / 1.8 均不动（接口与 DTO 一行未改，前端类型生成物无需重生成）；1.10 展示禁令无新例外。用例总数 347 前后不变（新增的是一条集中断言，写在既有方法内）。新增能力 `specs/backend-test-hermeticity`（2 条 Requirement / 9 个 Scenario）：测试结果不受厂商密钥环境变量影响、无钥匙分支必须在测试自身声明。修复前本机带真钥匙时全量跑 `Tests run: 347, Failures: 4`（其中 1 条断言读到了开发库真实目标文案、3 条门控用例被环境翻转），修复后带钥匙与不带钥匙两跑均 347/0/0、分项计数逐类一致，全上下文启动数 7→6。**遗留事实**（不属本能力范围）：9 个全上下文类仍连开发库 `kuajing`，`backend.md §6`「不依赖真实数据库」对其为已违反状态；用户 2026-12-10 定下口径：普通测试不连库，取数测试可例外、允许碰业务库（须事务回滚 + 不改动既有业务行），由后续变更 `add-repository-layer-tests` 落地。

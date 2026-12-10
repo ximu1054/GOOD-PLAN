@@ -2,10 +2,16 @@ package com.kuajing.backend;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.kuajing.backend.assistant.rag.CaseLibraryService;
+import com.kuajing.backend.assistant.rag.ExperienceReplyGenerator;
+import com.kuajing.backend.assistant.rag.KnowledgeBaseService;
+import com.kuajing.backend.assistant.rag.PlanDraftGenerator;
+import com.kuajing.backend.assistant.rag.PlanIntentClassifier;
+import com.kuajing.backend.assistant.rag.RagConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.ResponseEntity;
 
 import java.util.Iterator;
@@ -16,12 +22,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * 对应 api-type-alignment 能力的 OpenAPI 契约暴露需求。
  * 全上下文测试：加载真实数据源（本地 MySQL），与业务端点全局约定一致。
+ * 厂商钥匙由统一注解钉为空值（fix-backend-test-env-coupling），否则本类的门控断言会随运行机器环境翻转。
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@NoVendorKeysSpringBootTest
 class ApiDocsTest {
 
     @Autowired
     private TestRestTemplate rest;
+
+    @Autowired
+    private ApplicationContext applicationContext;
 
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -33,6 +43,24 @@ class ApiDocsTest {
         assertThat(paths.has("/api/health")).isTrue();
         assertThat(paths.has("/api/home/today")).isTrue();
         assertThat(paths.has("/api/home/check-in")).isTrue();
+
+        // fix-backend-test-env-coupling Scenario 4：全仓库只在这一处验「门控真的关掉」，不给
+        // 每个无钥匙类各抄一份。断言直连真实 Environment：开发机上导出了真 DASHSCOPE_API_KEY
+        // 而上下文未钉空值时，这五个 bean 会被装配，断言则红——即「测试被环境翻转」的直接证据。
+        // 写在既有用例内而不是新开一条，是为了守住本变更「用例总数不增不减」的验收口径。
+        for (Class<?> gated : new Class<?>[] {
+                KnowledgeBaseService.class, CaseLibraryService.class, PlanDraftGenerator.class,
+                PlanIntentClassifier.class, ExperienceReplyGenerator.class }) {
+            assertThat(applicationContext.getBeanNamesForType(gated))
+                    .as("RagConfig 门控应关闭，%s 不应装配", gated.getSimpleName())
+                    .isEmpty();
+        }
+        // 再钉门控配置类本身（fix-backend-test-env-coupling T7）：上面五行是逐类点名，将来
+        // RagConfig 内新增任何 bean 都会静默逃出覆盖；而 @ConditionalOnExpression 关的是整个
+        // 配置类，它不在容器里就等价于其内当前与将来的全部 bean 都不存在，一条断言永久覆盖。
+        assertThat(applicationContext.getBeanNamesForType(RagConfig.class))
+                .as("RagConfig 门控配置类本身不应注册进容器")
+                .isEmpty();
     }
 
     @Test
