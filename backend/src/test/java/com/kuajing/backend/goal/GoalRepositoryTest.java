@@ -1,8 +1,12 @@
 package com.kuajing.backend.goal;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +51,9 @@ class GoalRepositoryTest {
 
     @Autowired
     private GoalRepository goalRepository;
+
+    @PersistenceContext
+    private EntityManager entityManager;
 
     private Goal save(String userId, String title, String status, LocalDateTime createdAt,
             LocalDateTime archivedAt) {
@@ -132,5 +139,36 @@ class GoalRepositoryTest {
                 .containsExactly(BASE.minusDays(1), BASE.minusDays(5));
         assertThat(found).extracting(Goal::getStatus).containsOnly(STATUS_ARCHIVED);
         assertThat(found).extracting(Goal::getId).as("active 行不混进归档列表").doesNotContain(active.getId());
+    }
+
+    /**
+     * fix-datetime-day-rollover T6：{@code created_at} 带亚秒的写入往返，日期归属不变。
+     *
+     * <p>对应缺陷「目标起始日后移一天」：{@code created_at} 落在当天最后一秒内
+     * （{@code 今天 23:59:59.600}）时，列精度不足会把小数秒四舍五入进位到次日零点，读回日期变成明天，
+     * 而 {@code created_at} 的日期是应打卡区间与完成率分母的起点。四个时间列改 {@code DATETIME(6)}
+     * 后不再进位，本用例即回归护栏。
+     *
+     * <p>读回必须先 {@code flush()} + {@code clear()}，否则会命中一级缓存拿到与写入值连纳秒都相同的假读数
+     * （{@code database.md §7}）。
+     */
+    @Test
+    void createdAtAtLastHalfSecondOfDay_readBackStaysOnSameDay() {
+        LocalDate today = LocalDate.now();
+        LocalDateTime written = today.atTime(23, 59, 59, 600_000_000);
+
+        Long id = save(USER, "last-half-second-goal", STATUS_ACTIVE, written, null).getId();
+
+        entityManager.flush();
+        entityManager.clear();
+        LocalDateTime readBack = goalRepository.findById(id).orElseThrow().getCreatedAt();
+
+        System.out.println("OBS-T6-goal| created_at (JPA written)  = " + written);
+        System.out.println("OBS-T6-goal| created_at (JPA readBack) = " + readBack);
+
+        assertThat(readBack.toLocalDate())
+                .as("当天最后半秒（今天 23:59:59.600）创建的目标读回后起始日仍是当天（今天 = %s），实际读回的是 %s",
+                        today, readBack.toLocalDate())
+                .isEqualTo(today);
     }
 }

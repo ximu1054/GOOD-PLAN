@@ -120,8 +120,8 @@ public class NudgeService {
     }
 
     private Optional<Nudge> findTodayNudge(Long goalId, LocalDate today) {
-        return nudgeRepository.findFirstByGoalIdAndTriggeredAtBetweenOrderByIdDesc(goalId, today.atStartOfDay(),
-                today.atTime(23, 59, 59));
+        return nudgeRepository.findFirstByGoalIdAndTriggeredAtGreaterThanEqualAndTriggeredAtLessThanOrderByIdDesc(
+                goalId, today.atStartOfDay(), today.plusDays(1).atStartOfDay());
     }
 
     /**

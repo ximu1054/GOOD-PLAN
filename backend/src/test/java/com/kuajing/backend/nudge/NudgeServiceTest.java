@@ -75,7 +75,8 @@ class NudgeServiceTest {
     }
 
     private void stubTodayNudge(Nudge nudge) {
-        when(nudgeRepository.findFirstByGoalIdAndTriggeredAtBetweenOrderByIdDesc(eq(1L), any(), any()))
+        when(nudgeRepository.findFirstByGoalIdAndTriggeredAtGreaterThanEqualAndTriggeredAtLessThanOrderByIdDesc(
+                eq(1L), any(), any()))
                 .thenReturn(Optional.ofNullable(nudge));
     }
 
@@ -292,5 +293,27 @@ class NudgeServiceTest {
         ArgumentCaptor<UserSettings> captor = ArgumentCaptor.forClass(UserSettings.class);
         verify(userSettingsRepository).save(captor.capture());
         assertThat(captor.getValue().getNudgeEnabled()).isFalse();
+    }
+
+    /**
+     * fix-datetime-day-rollover T5：当天窗口必须是半开区间 {@code [今天零点, 明天零点)}。
+     *
+     * <p>{@link #stubTodayNudge} 的桩用的是 {@code any()}，窗口参数写错时 mock 恒绿、测不出来，
+     * 故这里用 {@link ArgumentCaptor} 把实际传进去的两个时刻钉死：起点 = 今天零点、终点 = 明天零点
+     * （不是 {@code 今天 23:59:59}，否则当天最后一秒内的提醒会漏出窗口）。
+     */
+    @Test
+    void findTodayNudgeUsesHalfOpenWindowFromTodayMidnightToTomorrowMidnight() {
+        stubGoal(goalCreatedOn(LocalDate.of(2026, 12, 1), "背 5 个单词"));
+        stubDoneExcept(LocalDate.of(2026, 12, 1), TODAY);
+
+        service.getNudge(TODAY);
+
+        ArgumentCaptor<LocalDateTime> from = ArgumentCaptor.forClass(LocalDateTime.class);
+        ArgumentCaptor<LocalDateTime> to = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(nudgeRepository).findFirstByGoalIdAndTriggeredAtGreaterThanEqualAndTriggeredAtLessThanOrderByIdDesc(
+                eq(1L), from.capture(), to.capture());
+        assertThat(from.getValue()).as("窗口起点 = 今天零点").isEqualTo(TODAY.atStartOfDay());
+        assertThat(to.getValue()).as("窗口终点 = 明天零点（半开，不含）").isEqualTo(TODAY.plusDays(1).atStartOfDay());
     }
 }

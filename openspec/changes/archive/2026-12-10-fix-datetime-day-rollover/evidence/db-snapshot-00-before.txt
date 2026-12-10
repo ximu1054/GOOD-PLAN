@@ -1,0 +1,100 @@
+﻿mysql.exe : mysql: [Warning] Using a password on the command line interface can
+ be insecure.
+At line:16 char:12
++ "@; $sql | & $mysql -u root -p****** --default-character-set=utf8mb4 -t ...
++            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (mysql: [Warning...an be insecure. 
+   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
++------------+
+| section    |
++------------+
+| == goal == |
++------------+
++------+----------+--------------------+--------------------------------------------------------------------------------------------------------------+--------------------------------+--------------------+----------+---------------------+---------------------+
+| id   | user_id  | title              | description                                                                                                  | mini_action                    | anchor             | status   | created_at          | archived_at         |
++------+----------+--------------------+--------------------------------------------------------------------------------------------------------------+--------------------------------+--------------------+----------+---------------------+---------------------+
+|    1 | dev-user | 每天背单词         | 每天背单词                                                                                                   | 背 5 个单词                    | 吃完早饭           | archived | 2026-12-08 17:58:31 | 2026-12-08 10:49:48 |
+| 9005 | dev-user | 早上复盘           | 每天用一句话记录前一日关键收获或待改进点                                                                     | 打开笔记软件写一句话           | 吃完早饭之后       | archived | 2026-12-08 10:49:48 | 2026-12-09 04:58:58 |
+| 9006 | dev-user | 每天喝一口水       | 喝水卡在“要喝够八杯”的念头里，先让喉咙尝到水，身体就记得自己在被照顾。                                       | 拿起水杯喝一口                 | 吃完早饭之后       | active   | 2026-12-09 04:58:58 | NULL                |
++------+----------+--------------------+--------------------------------------------------------------------------------------------------------------+--------------------------------+--------------------+----------+---------------------+---------------------+
++----------------+
+| section        |
++----------------+
+| == check_in == |
++----------------+
++-------------+
+| section     |
++-------------+
+| == nudge == |
++-------------+
++---------------------+
+| section             |
++---------------------+
+| == user_settings == |
++---------------------+
++----+---------------+
+| id | nudge_enabled |
++----+---------------+
+|  1 |             1 |
++----+---------------+
++--------------+
+| section      |
++--------------+
+| == counts == |
++--------------+
++------------+----------------+-------------+----------------+
+| goal_total | check_in_total | nudge_total | settings_total |
++------------+----------------+-------------+----------------+
+|          3 |              0 |           0 |              1 |
++------------+----------------+-------------+----------------+
++------------------------+
+| section                |
++------------------------+
+| == datetime columns == |
++------------------------+
++-----------------+--------------+-----------+--------------------+-------------+
+| TABLE_NAME      | COLUMN_NAME  | DATA_TYPE | DATETIME_PRECISION | IS_NULLABLE |
++-----------------+--------------+-----------+--------------------+-------------+
+| check_in        | recorded_at  | datetime  |                  0 | NO          |
+| conversations   | created_at   | timestamp |                  6 | NO          |
+| document_chunks | created_at   | timestamp |                  6 | NO          |
+| documents       | created_at   | timestamp |                  6 | NO          |
+| goal            | archived_at  | datetime  |                  0 | YES         |
+| goal            | created_at   | datetime  |                  0 | NO          |
+| messages        | created_at   | timestamp |                  6 | NO          |
+| nudge           | triggered_at | datetime  |                  0 | NO          |
+| users           | created_at   | timestamp |                  6 | NO          |
++-----------------+--------------+-----------+--------------------+-------------+
++---------------+
+| section       |
++---------------+
+| == indexes == |
++---------------+
++-----------------------+-----------------------------+-----------------+--------------+------------+
+| TABLE_NAME            | INDEX_NAME                  | COLUMN_NAME     | SEQ_IN_INDEX | NON_UNIQUE |
++-----------------------+-----------------------------+-----------------+--------------+------------+
+| check_in              | idx_check_in_goal_date      | goal_id         |            1 |          1 |
+| check_in              | idx_check_in_goal_date      | actual_date     |            2 |          1 |
+| check_in              | PRIMARY                     | id              |            1 |          0 |
+| conversations         | idx_conversations_user      | user_id         |            1 |          1 |
+| conversations         | PRIMARY                     | id              |            1 |          0 |
+| document_chunks       | PRIMARY                     | id              |            1 |          0 |
+| document_chunks       | uk_document_chunk           | document_id     |            1 |          0 |
+| document_chunks       | uk_document_chunk           | chunk_index     |            2 |          0 |
+| documents             | idx_documents_user          | user_id         |            1 |          1 |
+| documents             | PRIMARY                     | id              |            1 |          0 |
+| flyway_schema_history | flyway_schema_history_s_idx | success         |            1 |          1 |
+| flyway_schema_history | PRIMARY                     | installed_rank  |            1 |          0 |
+| goal                  | PRIMARY                     | id              |            1 |          0 |
+| messages              | idx_messages_conversation   | conversation_id |            1 |          1 |
+| messages              | idx_messages_conversation   | created_at      |            2 |          1 |
+| messages              | PRIMARY                     | id              |            1 |          0 |
+| nudge                 | idx_nudge_goal_triggered    | goal_id         |            1 |          1 |
+| nudge                 | idx_nudge_goal_triggered    | triggered_at    |            2 |          1 |
+| nudge                 | PRIMARY                     | id              |            1 |          0 |
+| user_settings         | PRIMARY                     | id              |            1 |          0 |
+| users                 | PRIMARY                     | id              |            1 |          0 |
+| users                 | uk_users_email              | email           |            1 |          0 |
++-----------------------+-----------------------------+-----------------+--------------+------------+

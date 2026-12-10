@@ -277,6 +277,57 @@ class CheckInRepositoryTest {
     }
 
     /**
+     * fix-datetime-day-rollover T6：给 {@code observation5} 补上<b>舍入日界</b>这一侧。
+     *
+     * <p>原用例只钉了 01:30 这个<b>时区</b>日界（UTC+8 下换算成 UTC 会退到前一天）；本条钉另一半：
+     * {@code recorded_at} 落在当天最后一秒内（{@code 今天 23:59:59.600}）时，列精度不足会把小数秒
+     * 四舍五入进位到次日零点，读回日期变成明天，按基线 1.4（{@code recorded_at} 的日期晚于
+     * {@code actual_date} 才算补签）就会把一次当天正常打卡误判成补签。四个时间列改 {@code DATETIME(6)}
+     * 后不再进位，本用例即回归护栏。
+     *
+     * <p>造数与断言口径与 {@link #observation5_todayCheckInAtLocalEarlyMorning_isNotJudgedAsBackfill} 一致：
+     * 三个读数分别记录（JPA 写入值 / 库内字面值 / {@code flush()} + {@code clear()} 后的 JPA 读回值）。
+     */
+    @Test
+    void todayCheckInAtLastHalfSecondOfDay_isNotJudgedAsBackfill() {
+        Long goalId = newGoalId("rounding-goal");
+        LocalDate today = LocalDate.now();
+        LocalDateTime writtenRecordedAt = today.atTime(23, 59, 59, 600_000_000);
+
+        Long id = saveCheckIn(goalId, today, CHECK_IN_DONE, writtenRecordedAt).getId();
+
+        String dbRecordedAt = jdbcTemplate.queryForObject(
+                "SELECT CAST(recorded_at AS CHAR) FROM check_in WHERE id = ?", String.class, id);
+        String dbActualDate = jdbcTemplate.queryForObject(
+                "SELECT CAST(actual_date AS CHAR) FROM check_in WHERE id = ?", String.class, id);
+
+        entityManager.flush();
+        entityManager.clear();
+        CheckIn readBack = checkInRepository.findById(id).orElseThrow();
+        LocalDateTime jpaRecordedAt = readBack.getRecordedAt();
+
+        // 基线 1.4：recorded_at 的日期晚于 actual_date 即为补签，同日打卡不算
+        boolean judgedAsBackfill = jpaRecordedAt.toLocalDate().isAfter(readBack.getActualDate());
+
+        System.out.println("OBS-T6-5b| actual_date (JPA written)  = " + today);
+        System.out.println("OBS-T6-5b| recorded_at (JPA written)  = " + writtenRecordedAt);
+        System.out.println("OBS-T6-5b| actual_date (DB literal)   = " + dbActualDate);
+        System.out.println("OBS-T6-5b| recorded_at (DB literal)   = " + dbRecordedAt);
+        System.out.println("OBS-T6-5b| recorded_at (JPA readBack) = " + jpaRecordedAt);
+        System.out.println("OBS-T6-5b| readBack.actualDate        = " + readBack.getActualDate());
+        System.out.println("OBS-T6-5b| baseline-1.4 backfill      = " + judgedAsBackfill);
+
+        assertThat(dbActualDate).as("DATE 列无时区语义，库内字面值就是传入的日期").isEqualTo(today.toString());
+        assertThat(jpaRecordedAt.toLocalDate())
+                .as("当天最后一秒（今天 23:59:59.600）写入的 recorded_at 读回后仍归属当天（今天 = %s），实际读回的是 %s",
+                        today, jpaRecordedAt.toLocalDate())
+                .isEqualTo(today);
+        assertThat(judgedAsBackfill)
+                .as("基线 1.4：当天最后一秒打卡不得被判成补签")
+                .isFalse();
+    }
+
+    /**
      * T3 观测用例 6（design 第 4 节第 2 条；tasks.md T3 未列，见回报的「文档不一致」条目）：
      * 同一 {@code goal_id + actual_date} 存在两行不同状态时，`CheckInService.checkIn:34` 依赖的
      * {@code findByGoalIdAndActualDate}（返回 {@code Optional}，且<b>不带状态过滤</b>）到底会怎样。

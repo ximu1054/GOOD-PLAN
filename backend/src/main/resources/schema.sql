@@ -7,15 +7,15 @@ CREATE TABLE IF NOT EXISTS goal (
     mini_action VARCHAR(255),
     anchor VARCHAR(255),
     status VARCHAR(16) NOT NULL,
-    created_at DATETIME NOT NULL,
-    archived_at DATETIME
+    created_at DATETIME(6) NOT NULL,
+    archived_at DATETIME(6)
 );
 
 CREATE TABLE IF NOT EXISTS check_in (
     id BIGINT PRIMARY KEY AUTO_INCREMENT,
     goal_id BIGINT NOT NULL,
     actual_date DATE NOT NULL,
-    recorded_at DATETIME NOT NULL,
+    recorded_at DATETIME(6) NOT NULL,
     is_downgraded BOOLEAN NOT NULL DEFAULT FALSE,
     status VARCHAR(16) NOT NULL,
     INDEX idx_check_in_goal_date (goal_id, actual_date)
@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS nudge (
     goal_id BIGINT NOT NULL,
     type VARCHAR(32) NOT NULL,
     content TEXT NOT NULL,
-    triggered_at DATETIME NOT NULL,
+    triggered_at DATETIME(6) NOT NULL,
     status VARCHAR(16) NOT NULL,
     rule_hit VARCHAR(32) NOT NULL,
     INDEX idx_nudge_goal_triggered (goal_id, triggered_at)
