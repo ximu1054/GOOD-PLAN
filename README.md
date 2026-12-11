@@ -1,3 +1,5 @@
+![Good plan · 一个帮你制定计划，完整复盘的打卡助手](docs/readme/cover.webp)
+
 # 归队 · AI 目标打卡助手
 
 > 项目代号 **Good Plan** —— 帮你把「断掉的目标」接回来。
